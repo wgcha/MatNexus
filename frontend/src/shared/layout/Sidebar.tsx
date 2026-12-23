@@ -17,7 +17,16 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/shared/components/ui/sheet'
-import { REALMS, REALM_ORDER, itemHref, visibleGroups } from '@/shared/layout/navigation'
+import { MODES, rememberMode, useMode } from '@/shared/layout/mode'
+import type { UiMode } from '@/shared/layout/mode'
+import {
+  EASY_GROUPS,
+  REALMS,
+  REALM_ORDER,
+  itemHref,
+  manageGroups,
+  visibleGroups,
+} from '@/shared/layout/navigation'
 import type { NavCounter } from '@/shared/layout/navigation'
 import { rememberRealm, useRealm } from '@/shared/layout/realm'
 import { useUnreadNotices } from '@/shared/layout/useUnreadNotices'
@@ -49,19 +58,21 @@ function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
   // 갖는다 — 한 목록에 같이 세우면 시편·시험이 두 번 나오고, 사람이 어느 쪽에
   // 있는지 헷갈린다(navigation.ts 의 `NavRealm`).
   const realm = useRealm()
+  const { mode, canManage } = useMode()
+  const modes: UiMode[] = canManage ? ['easy', 'advanced', 'manage'] : ['easy', 'advanced']
   const navigate = useNavigate()
   // 항목 옆의 수(`NavItem.counter`). 지금은 안 읽은 공지 하나뿐이다.
   const unreadNotices = useUnreadNotices()
   const counts: Record<NavCounter, { value: number; title: string }> = {
     unreadNotices: { value: unreadNotices, title: `안 읽은 공지 ${unreadNotices}건` },
   }
-  const groups = visibleGroups(
-    {
-      isSystemAdmin: isSystemAdmin(user),
-      isAnyManager: isAnyManager(user),
-    },
-    realm
-  )
+  const viewer = { isSystemAdmin: isSystemAdmin(user), isAnyManager: isAnyManager(user) }
+  const groups =
+    mode === 'easy'
+      ? EASY_GROUPS
+      : mode === 'manage'
+        ? manageGroups(viewer)
+        : visibleGroups(viewer, realm)
 
   return (
     <div className="flex h-full w-60 flex-col">
@@ -97,14 +108,44 @@ function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
         </span>
       </div>
 
+      {/* **모드 스위치**(ADR 0097). 일반은 카드를 받는 좁은 길, 고급은 기존 메뉴 그대로,
+          관리는 권한자에게만 선다. 마지막 선택을 브라우저가 기억한다. */}
+      <div role="tablist" aria-label="모드" className="bg-muted mx-2 mt-3 flex gap-0.5 rounded-md p-0.5">
+        {modes.map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={key === mode}
+            title={MODES[key].hint}
+            onClick={() => {
+              rememberMode(key)
+              navigate(MODES[key].home)
+              onNavigate?.()
+            }}
+            className={cn(
+              'flex-1 rounded px-2 py-1 text-xs font-medium transition-colors',
+              key === mode
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {MODES[key].label}
+          </button>
+        ))}
+      </div>
+
       {/* **영역 스위치.** 맨 위에서 갈라진다 — 그룹 하나를 더 두는 것이 아니라
           아래 메뉴 전체가 바뀐다. 누르면 그 영역의 홈으로 간다: 공용 화면(알림)에
           서 있을 때 스위치만 바뀌고 화면은 그대로면 「아무 일도 안 일어났다」 로
-          읽힌다. */}
+          읽힌다. 고급에서만 선다 — 일반 · 관리의 메뉴는 영역으로 안 갈린다. */}
       <div
         role="tablist"
         aria-label="영역"
-        className="bg-muted mx-2 mt-3 grid grid-cols-2 gap-0.5 rounded-md p-0.5"
+        className={cn(
+          'bg-muted mx-2 mt-3 grid grid-cols-2 gap-0.5 rounded-md p-0.5',
+          mode !== 'advanced' && 'hidden'
+        )}
       >
         {REALM_ORDER.map((key) => {
           const active = key === realm
@@ -151,7 +192,12 @@ function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
                   <NavLink
                     to={itemHref(item)}
                     end={item.end}
-                    onClick={onNavigate}
+                    onClick={() => {
+                      // 고급 메뉴를 쓴 사람은 고급으로 기억한다 — 안 하면 「홈」(`/`)이
+                      // 첫 접속으로 읽혀 일반 홈으로 튄다.
+                      rememberMode(mode)
+                      onNavigate?.()
+                    }}
                     className={({ isActive }) =>
                       cn(
                         'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',

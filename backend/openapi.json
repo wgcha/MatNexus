@@ -22954,6 +22954,63 @@
         "title": "MaterialPartUpdate",
         "type": "object"
       },
+      "MaterialPurposesOut": {
+        "properties": {
+          "catalog_material_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Material Id"
+          },
+          "catalog_material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Material Name"
+          },
+          "material_code": {
+            "title": "Material Code",
+            "type": "string"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeStateOut"
+            },
+            "title": "Purposes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "material_code",
+          "material_name",
+          "catalog_material_id",
+          "catalog_material_name",
+          "purposes"
+        ],
+        "title": "MaterialPurposesOut",
+        "type": "object"
+      },
       "MaterialStatisticsOut": {
         "properties": {
           "groups": {
@@ -26117,6 +26174,96 @@
           "count"
         ],
         "title": "PartFacetOut",
+        "type": "object"
+      },
+      "PartTreeMaterialOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PartTreeMaterialOut",
+        "type": "object"
+      },
+      "PartTreeOut": {
+        "properties": {
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreeProductOut"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "products",
+          "truncated"
+        ],
+        "title": "PartTreeOut",
+        "type": "object"
+      },
+      "PartTreePartOut": {
+        "properties": {
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreeMaterialOut"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "part_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Part Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part",
+          "part_codes",
+          "materials"
+        ],
+        "title": "PartTreePartOut",
+        "type": "object"
+      },
+      "PartTreeProductOut": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreePartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "parts"
+        ],
+        "title": "PartTreeProductOut",
         "type": "object"
       },
       "PatCreateRequest": {
@@ -29485,6 +29632,269 @@
           "card"
         ],
         "title": "PublishAskOut",
+        "type": "object"
+      },
+      "PurposeFormatOut": {
+        "properties": {
+          "card_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Code"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "card_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Status"
+          },
+          "extension": {
+            "title": "Extension",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "full",
+              "basic"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeMissingOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "extension",
+          "level",
+          "ready",
+          "card_id",
+          "card_code",
+          "card_status",
+          "missing"
+        ],
+        "title": "PurposeFormatOut",
+        "type": "object"
+      },
+      "PurposeMissingOut": {
+        "properties": {
+          "has_data": {
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "tests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "tests",
+          "has_data"
+        ],
+        "title": "PurposeMissingOut",
+        "type": "object"
+      },
+      "PurposeOut": {
+        "properties": {
+          "basic_note": {
+            "title": "Basic Note",
+            "type": "string"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "models": {
+            "title": "Models",
+            "type": "string"
+          },
+          "solvers": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSolverOut"
+            },
+            "title": "Solvers",
+            "type": "array"
+          },
+          "unsupported": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "hint",
+          "models",
+          "basic_note",
+          "unsupported",
+          "solvers"
+        ],
+        "title": "PurposeOut",
+        "type": "object"
+      },
+      "PurposeReadinessRequest": {
+        "properties": {
+          "material_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Material Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_ids"
+        ],
+        "title": "PurposeReadinessRequest",
+        "type": "object"
+      },
+      "PurposeSolverOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "PurposeSolverOut",
+        "type": "object"
+      },
+      "PurposeSolverStateOut": {
+        "properties": {
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeFormatOut"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "basic",
+              "data",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state",
+          "formats"
+        ],
+        "title": "PurposeSolverStateOut",
+        "type": "object"
+      },
+      "PurposeStateOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "solvers": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSolverStateOut"
+            },
+            "title": "Solvers",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "basic",
+              "data",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "state",
+          "solvers"
+        ],
+        "title": "PurposeStateOut",
         "type": "object"
       },
       "QueueOut": {
@@ -50213,6 +50623,78 @@
         ]
       }
     },
+    "/api/fitting/purpose-readiness": {
+      "post": {
+        "description": "재료마다 · 목적마다 어느 솔버 카드가 나오나. 보낸 차례대로 준다.\n\nPOST 인 까닭은 재료 목록을 몸에 싣기 때문이다 — 아무것도 저장하지 않는다. 지워진 재료는\n빠진다(바구니에 담아 둔 뒤 지워질 수 있다).",
+        "operationId": "purpose_readiness_api_fitting_purpose_readiness_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaterialPurposesOut"
+                  },
+                  "title": "Response Purpose Readiness Api Fitting Purpose Readiness Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purpose Readiness",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purposes": {
+      "get": {
+        "description": "사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다.",
+        "operationId": "list_purposes_api_fitting_purposes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PurposeOut"
+                  },
+                  "title": "Response List Purposes Api Fitting Purposes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Purposes",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/resample-methods": {
       "get": {
         "description": "소성 표의 점을 다시 고르는 방법들.\n\n**화면이 적어 두지 않는다** — 새 방법을 더할 때 두 곳을 고치게 되고, 그때 한 곳을\n빠뜨린다(형식 프로파일·덱 정의·레지스트리에서 반복해 내린 판단이다).",
@@ -53845,6 +54327,28 @@
           }
         },
         "summary": "Import Bom",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/parts/tree": {
+      "get": {
+        "description": "제품 → 부품 → 재료 — **제품으로 재료를 찾아 들어간다.** 한 재료가 여러 부품에 선다.",
+        "operationId": "parts_tree_api_materials_parts_tree_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartTreeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Parts Tree",
         "tags": [
           "materials"
         ]

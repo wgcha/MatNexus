@@ -24,6 +24,7 @@ import TestRunsPage from '@/modules/tests/TestRunsPage'
 import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
 import { Placeholder } from '@/shared/components/Placeholder'
 import { AppShell } from '@/shared/layout/AppShell'
+import { readStoredMode } from '@/shared/layout/mode'
 import { realmGroups } from '@/shared/layout/navigation'
 
 /**
@@ -92,8 +93,27 @@ const CommissionNewPage = lazy(() => import('@/modules/commissions/CommissionNew
 const CommissionDetailPage = lazy(() => import('@/modules/commissions/CommissionDetailPage'))
 const VocDetailPage = lazy(() => import('@/modules/voc/VocDetailPage'))
 const WorkspaceHomePage = lazy(() => import('@/modules/workspaces/WorkspaceHomePage'))
+const EasyHomePage = lazy(() => import('@/modules/easy/EasyHomePage'))
+const EasyCardsPage = lazy(() => import('@/modules/easy/EasyCardsPage'))
+const EasyRequestsPage = lazy(() => import('@/modules/easy/EasyRequestsPage'))
+const EasyRequestNewPage = lazy(() => import('@/modules/easy/EasyRequestNewPage'))
+const EasyBasketsPage = lazy(() => import('@/modules/easy/EasyBasketsPage'))
+const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
 const CompositeOverviewPage = lazy(() => import('@/modules/composite/CompositeOverviewPage'))
+
+/**
+ * **첫 화면은 일반 모드다**(ADR 0097). 고급 · 관리를 한 번이라도 고른 브라우저에서는 기존
+ * 홈이 그대로 선다 — 렌더할 때 읽으므로 모드 스위치가 적은 값이 바로 반영된다.
+ */
+function HomeEntry() {
+  const stored = readStoredMode()
+  return stored === 'advanced' || stored === 'manage' ? (
+    <WorkspaceHomePage />
+  ) : (
+    <Navigate to="/easy" replace />
+  )
+}
 
 const stub = (title: string, phase: string, description?: string) => ({
   element: <Placeholder title={title} phase={phase} description={description} />,
@@ -157,7 +177,15 @@ export const router = createBrowserRouter([
         children: [
           // **첫 화면은 부서가 아니다.** 전에는 `/w/<내 부서>` 로 보냈는데, 그 화면은
           // 어느 부서를 골라도 같은 것을 보였다 — 부서가 뜻을 가진 곳이 없었다(ADR 0035).
-          { index: true, element: <WorkspaceHomePage /> },
+          { index: true, element: <HomeEntry /> },
+          // 일반 모드 — 재료를 찾아 카드를 받는 좁은 길(ADR 0097). 기존 화면은 고급에 그대로다.
+          { path: 'easy', element: <EasyHomePage /> },
+          { path: 'easy/cards', element: <EasyCardsPage /> },
+          { path: 'easy/requests', element: <EasyRequestsPage /> },
+          { path: 'easy/requests/new', element: <EasyRequestNewPage /> },
+          { path: 'easy/baskets', element: <EasyBasketsPage /> },
+          // 관리 모드 — 우리 부서가 받은 의뢰를 상태로 모아 본다.
+          { path: 'manage/requests', element: <RequestInboxPage /> },
           // 워크벤치 — 작업은 부서 안에서 함께 밀지만 **보기는 전원**이다(ADR 0035 3단계).
           // 목록의 기본이 내 부서 것이라 주소에 부서가 필요 없다.
           { path: 'workbench', element: <WorkbenchPage /> },

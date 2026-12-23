@@ -4,6 +4,7 @@
     POST /materials/{id}/parts                 넣기 — 미리보기가 기본(붙여넣기 · 한 줄 추가)
     PATCH /materials/{id}/parts/{part_id}      고치기 — 보낸 칸만
     POST /materials/{id}/parts/remove          지우기
+    GET  /materials/parts/tree                 제품 → 부품 → 재료 (일반 사용자 화면)
     POST /materials/parts/bom                  BOM 가져오기 — 재질로 재료를 찾아 재료마다
     넣는다
 
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.modules.accounts.models import User
 from app.modules.materials import parts, services
-from app.modules.materials.models import MaterialPart
+from app.modules.materials.models import Material, MaterialPart
 from app.modules.materials.schemas import (
     BomPartImportOut,
     BomPartImportRequest,
@@ -38,6 +39,10 @@ from app.modules.materials.schemas import (
     MaterialPartRemoveRequest,
     MaterialPartUpdate,
     PartFacetOut,
+    PartTreeMaterialOut,
+    PartTreeOut,
+    PartTreePartOut,
+    PartTreeProductOut,
 )
 from app.shared import permissions, semantic
 from app.shared.auth import current_user
@@ -48,6 +53,10 @@ router = APIRouter(prefix="/materials", tags=["materials"])
 _CODE = "MNX-MATERIALS-0034"
 #: 목록 엔드포인트의 상한(AGENTS — 서버가 강제한다).
 PAGE_MAX = 200
+#: 제품 트리가 한 번에 읽는 부품 줄. 넘으면 `truncated` 로 말한다.
+TREE_MAX = 5000
+#: 제품이나 부품 이름이 빈 줄이 서는 자리.
+UNNAMED = "(미지정)"
 
 
 def _out(row: MaterialPart, names: dict[uuid.UUID, str]) -> MaterialPartOut:
@@ -115,6 +124,55 @@ def import_bom(
             for material, items in groups.values()
         ],
         rows=[BomPartRowOut.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/parts/tree", response_model=PartTreeOut)
+def parts_tree(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> PartTreeOut:
+    """제품 → 부품 → 재료 — **제품으로 재료를 찾아 들어간다.** 한 재료가 여러 부품에 선다."""
+    rows = db.execute(
+        select(
+            MaterialPart.product_name,
+            MaterialPart.part_name,
+            MaterialPart.part_code,
+            Material.id,
+            Material.record_name,
+        )
+        .join(Material, Material.id == MaterialPart.material_id)
+        .where(Material.id.in_(permissions.visible_material_ids(db, user)))
+        .order_by(MaterialPart.product_name, MaterialPart.part_name, Material.record_name)
+        .limit(TREE_MAX + 1)
+    ).all()
+    products: dict[str, dict[str, tuple[set[str], dict[uuid.UUID, str]]]] = {}
+    for product, part, code, material_id, name in rows[:TREE_MAX]:
+        codes, found = products.setdefault(product or UNNAMED, {}).setdefault(
+            part or UNNAMED, (set(), {})
+        )
+        if code:
+            codes.add(code)
+        found[material_id] = name
+    return PartTreeOut(
+        products=[
+            PartTreeProductOut(
+                product=product,
+                parts=[
+                    PartTreePartOut(
+                        part=part,
+                        part_codes=sorted(codes),
+                        materials=[
+                            PartTreeMaterialOut(id=one, name=name)
+                            for one, name in found.items()
+                        ],
+                    )
+                    for part, (codes, found) in parts_of.items()
+                ],
+            )
+            for product, parts_of in products.items()
+        ],
+        truncated=len(rows) > TREE_MAX,
     )
 
 

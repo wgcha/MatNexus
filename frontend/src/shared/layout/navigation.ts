@@ -48,6 +48,9 @@ import {
   UserCog,
   Users,
   Workflow,
+  Download,
+  Inbox,
+  ShoppingBasket,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -548,6 +551,43 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ]
+
+/**
+ * **일반 모드의 메뉴**(ADR 0097) — 재료를 찾아 카드를 받는 사람에게 필요한 것만.
+ * 늘리기 전에 「이 사람이 매일 쓰는가」 를 묻는다. 나머지는 고급에 그대로 있다.
+ */
+export const EASY_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { label: '홈', icon: Home, to: '/easy', end: true },
+      { label: '물성카드 받기', icon: Download, to: '/easy/cards' },
+      { label: '내 요청', icon: ClipboardCheck, to: '/easy/requests' },
+      { label: '내 바구니', icon: ShoppingBasket, to: '/easy/baskets' },
+      { label: '가이드', icon: BookOpen, to: '/guide' },
+      { label: '공지 · VOC', icon: Megaphone, to: '/notices', counter: 'unreadNotices' },
+    ],
+  },
+]
+
+/** 관리 모드의 맨 위 — 권한자를 기다리는 일. 셋 다 기존 화면이거나 기존 자료의 다른 보기다. */
+const MANAGE_QUEUE: NavGroup = {
+  title: '처리할 일',
+  items: [
+    { label: '요청 접수함', icon: Inbox, to: '/manage/requests' },
+    { label: '카드 확정 요청', icon: FileDown, to: '/cards?asked=1' },
+    { label: '승인 대기 값', icon: BadgeCheck, to: '/materials/declared-review' },
+  ],
+}
+
+/** 고급 메뉴에서 그대로 빌려 오는 그룹. 항목을 다시 적으면 한쪽만 고쳐진다. */
+const MANAGE_TITLES = ['데이터 체계', '내 부서', '관리']
+
+export function manageGroups(viewer: { isSystemAdmin: boolean; isAnyManager: boolean }): NavGroup[] {
+  return [
+    MANAGE_QUEUE,
+    ...visibleGroups(viewer).filter((group) => MANAGE_TITLES.includes(group.title ?? '')),
+  ]
+}
 
 export function itemHref(item: NavItem): string {
   return item.to

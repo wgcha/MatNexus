@@ -1,0 +1,67 @@
+{
+  "//": "사용목적 → 솔버 → 내보내기 형식(GET /fitting/formats 의 key). 초안(2026-12-23) — 사내 해석 관행을 확인하면 이 파일만 고친다. full = 그 목적에 맞는 카드(앞의 것을 먼저 권한다), basic = 나오기는 하지만 basic_note 만큼 모자란 카드. 화면은 이 표를 따로 들지 않는다.",
+  "purposes": [
+    {
+      "key": "static",
+      "label": "구조 강도",
+      "hint": "정적 하중, 체결부 · 리브 강도",
+      "models": "탄성 + 탄소성 경화곡선 (고무는 초탄성)",
+      "basic_note": "소성 없이 탄성만 — 항복 이후는 맞지 않음",
+      "solvers": [
+        { "key": "abaqus", "label": "Abaqus", "full": ["abaqus", "abaqus_hyperelastic"], "basic": ["abaqus_elastic"] },
+        { "key": "ansys", "label": "ANSYS", "full": ["ansys_plastic", "ansys_hyperelastic"], "basic": ["ansys_elastic"] },
+        { "key": "nastran", "label": "Nastran", "full": ["nastran_plastic", "nastran_hyperelastic"], "basic": ["nastran_elastic"] },
+        { "key": "optistruct", "label": "OptiStruct", "full": ["optistruct_plastic", "optistruct_hyperelastic"], "basic": ["optistruct_elastic"] },
+        { "key": "dyna", "label": "LS-DYNA", "full": ["dyna", "dyna_hyperelastic"], "basic": ["dyna_elastic"] }
+      ]
+    },
+    {
+      "key": "drop",
+      "label": "낙하 · 충격",
+      "hint": "낙하, 충돌, 빠른 하중",
+      "models": "변형률속도 의존 소성",
+      "basic_note": "속도 의존 없음 — 준정적 곡선 하나로 나감",
+      "solvers": [
+        { "key": "dyna", "label": "LS-DYNA", "full": ["dyna_rate", "dyna_johnson_cook", "dyna_foam"], "basic": ["dyna", "dyna_hyperelastic"] },
+        { "key": "openradioss", "label": "Radioss", "full": ["openradioss_rate", "openradioss_johnson_cook"], "basic": ["openradioss", "openradioss_hyperelastic"] },
+        { "key": "abaqus", "label": "Abaqus", "full": ["abaqus_rate"], "basic": ["abaqus", "abaqus_hyperelastic"] }
+      ]
+    },
+    {
+      "key": "vibration",
+      "label": "진동 · 소음",
+      "hint": "고유진동수, 응답, 감쇠",
+      "models": "탄성 + 밀도 + 감쇠(점탄성)",
+      "basic_note": "감쇠 없이 탄성만 — 고유진동수용",
+      "solvers": [
+        { "key": "nastran", "label": "Nastran", "full": ["nastran_viscoelastic"], "basic": ["nastran_elastic"] },
+        { "key": "optistruct", "label": "OptiStruct", "full": ["optistruct_viscoelastic"], "basic": ["optistruct_elastic"] },
+        { "key": "abaqus", "label": "Abaqus", "full": ["abaqus_viscoelastic"], "basic": ["abaqus_elastic"] }
+      ]
+    },
+    {
+      "key": "thermal",
+      "label": "온습도 신뢰성",
+      "hint": "고온 · 고습, 열변형, 장기 처짐",
+      "models": "온도 의존 탄성 · 점탄성 · 크리프 · 흡습",
+      "basic_note": "열물성만 — 온도에 따른 강성 변화 없음",
+      "solvers": [
+        { "key": "abaqus", "label": "Abaqus", "full": ["abaqus_temperature", "abaqus_viscoelastic"], "basic": ["abaqus_thermal"] },
+        { "key": "ansys", "label": "ANSYS", "full": ["ansys_temperature", "ansys_viscoelastic", "ansys_creep", "ansys_creep_norton", "ansys_anand", "ansys_moisture"], "basic": ["ansys_thermal"] }
+      ]
+    },
+    {
+      "key": "forming",
+      "label": "성형 · 사출",
+      "hint": "판재 프레스 성형. 사출(충전 · 수축 · 휨)은 요청만 가능",
+      "models": "이방성(Hill48) + 경화곡선",
+      "basic_note": "이방성 없음 — 등방 탄소성으로 나감",
+      "unsupported": ["Moldflow", "Moldex3D"],
+      "solvers": [
+        { "key": "dyna", "label": "LS-DYNA", "full": ["dyna_hill"], "basic": ["dyna"] },
+        { "key": "openradioss", "label": "Radioss", "full": ["openradioss_hill"], "basic": ["openradioss"] },
+        { "key": "abaqus", "label": "Abaqus", "full": ["abaqus_hill"], "basic": ["abaqus"] }
+      ]
+    }
+  ]
+}

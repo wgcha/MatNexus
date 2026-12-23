@@ -3316,6 +3316,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/purpose-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purpose Readiness
+         * @description 재료마다 · 목적마다 어느 솔버 카드가 나오나. 보낸 차례대로 준다.
+         *
+         *     POST 인 까닭은 재료 목록을 몸에 싣기 때문이다 — 아무것도 저장하지 않는다. 지워진 재료는
+         *     빠진다(바구니에 담아 둔 뒤 지워질 수 있다).
+         */
+        post: operations["purpose_readiness_api_fitting_purpose_readiness_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/purposes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Purposes
+         * @description 사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다.
+         */
+        get: operations["list_purposes_api_fitting_purposes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/resample-methods": {
         parameters: {
             query?: never;
@@ -4425,6 +4468,26 @@ export interface paths {
          *     고르게 하지 않는다. 판정은 줄마다 `editor.allows`(재료를 고칠 수 있는 사람).
          */
         post: operations["import_bom_api_materials_parts_bom_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/parts/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Parts Tree
+         * @description 제품 → 부품 → 재료 — **제품으로 재료를 찾아 들어간다.** 한 재료가 여러 부품에 선다.
+         */
+        get: operations["parts_tree_api_materials_parts_tree_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17913,6 +17976,24 @@ export interface components {
             /** Product */
             product?: string | null;
         };
+        /** MaterialPurposesOut */
+        MaterialPurposesOut: {
+            /** Catalog Material Id */
+            catalog_material_id: string | null;
+            /** Catalog Material Name */
+            catalog_material_name: string | null;
+            /** Material Code */
+            material_code: string;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Purposes */
+            purposes: components["schemas"]["PurposeStateOut"][];
+        };
         /** MaterialStatisticsOut */
         MaterialStatisticsOut: {
             /** Groups */
@@ -19121,6 +19202,39 @@ export interface components {
             count: number;
             /** Value */
             value: string;
+        };
+        /** PartTreeMaterialOut */
+        PartTreeMaterialOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** PartTreeOut */
+        PartTreeOut: {
+            /** Products */
+            products: components["schemas"]["PartTreeProductOut"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** PartTreePartOut */
+        PartTreePartOut: {
+            /** Materials */
+            materials: components["schemas"]["PartTreeMaterialOut"][];
+            /** Part */
+            part: string;
+            /** Part Codes */
+            part_codes: string[];
+        };
+        /** PartTreeProductOut */
+        PartTreeProductOut: {
+            /** Parts */
+            parts: components["schemas"]["PartTreePartOut"][];
+            /** Product */
+            product: string;
         };
         /** PatCreateRequest */
         PatCreateRequest: {
@@ -20464,6 +20578,94 @@ export interface components {
             card: components["schemas"]["PropertyCardOut"];
             /** Notified */
             notified: number;
+        };
+        /** PurposeFormatOut */
+        PurposeFormatOut: {
+            /** Card Code */
+            card_code: string | null;
+            /** Card Id */
+            card_id: string | null;
+            /** Card Status */
+            card_status: string | null;
+            /** Extension */
+            extension: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "full" | "basic";
+            /** Missing */
+            missing: components["schemas"]["PurposeMissingOut"][];
+            /** Ready */
+            ready: boolean;
+        };
+        /** PurposeMissingOut */
+        PurposeMissingOut: {
+            /** Has Data */
+            has_data: boolean;
+            /** Label */
+            label: string;
+            /** Tests */
+            tests: string[];
+        };
+        /** PurposeOut */
+        PurposeOut: {
+            /** Basic Note */
+            basic_note: string;
+            /** Hint */
+            hint: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Models */
+            models: string;
+            /** Solvers */
+            solvers: components["schemas"]["PurposeSolverOut"][];
+            /** Unsupported */
+            unsupported: string[];
+        };
+        /** PurposeReadinessRequest */
+        PurposeReadinessRequest: {
+            /** Material Ids */
+            material_ids: string[];
+        };
+        /** PurposeSolverOut */
+        PurposeSolverOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** PurposeSolverStateOut */
+        PurposeSolverStateOut: {
+            /** Formats */
+            formats: components["schemas"]["PurposeFormatOut"][];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "basic" | "data" | "none";
+        };
+        /** PurposeStateOut */
+        PurposeStateOut: {
+            /** Key */
+            key: string;
+            /** Solvers */
+            solvers: components["schemas"]["PurposeSolverStateOut"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "basic" | "data" | "none";
         };
         /**
          * QueueOut
@@ -30426,6 +30628,59 @@ export interface operations {
             };
         };
     };
+    purpose_readiness_api_fitting_purpose_readiness_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposeReadinessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialPurposesOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_purposes_api_fitting_purposes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeOut"][];
+                };
+            };
+        };
+    };
     resample_methods_api_fitting_resample_methods_get: {
         parameters: {
             query?: never;
@@ -32441,6 +32696,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parts_tree_api_materials_parts_tree_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartTreeOut"];
                 };
             };
         };

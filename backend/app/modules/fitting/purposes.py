@@ -1,0 +1,184 @@
+"""사용목적 → 솔버 → 형식 — **물성 모델 이름을 몰라도 카드까지 가는 길.**
+
+일반 사용자 화면(`frontend/src/modules/easy`)이 묻는 것은 「낙하 해석에 쓸 카드가 있나」 이고,
+덱 준비도(`readiness`)가 아는 것은 「`dyna_rate` 가 나오나」 다. 그 사이의 표가
+`purposes.json` 이고 여기는 그것을 재료에 대어 본다.
+
+## 판정은 카드 목록의 `available_formats` 와 같다
+
+형식마다 `export.missing_for` 를 부른다 — 준비됐다고 해 놓고 내려받기가 거절하면 안 된다.
+
+## 상태 넷
+
+    ready   그 목적에 맞는 카드가 나온다
+    basic   나오기는 하지만 모자란 카드뿐이다(낙하인데 속도 의존이 없다) — `basic_note`
+    data    카드는 없고, 빠진 블록을 내는 시험 데이터가 있다 — 카드를 만들 수 있다
+    none    둘 다 없다 — 요청해야 한다
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.modules.fitting.models import PropertyCard
+from matcore import cards, export
+
+State = Literal["ready", "basic", "data", "none"]
+Level = Literal["full", "basic"]
+
+PURPOSES_FILE = Path(__file__).with_name("purposes.json")
+
+#: 좋은 것이 앞. 여럿 가운데 하나를 고를 때 이 차례로 본다.
+_ORDER: tuple[State, ...] = ("ready", "basic", "data", "none")
+
+
+class SolverDef(BaseModel):
+    key: str
+    label: str
+    full: list[str]
+    basic: list[str] = Field(default_factory=list)
+
+
+class PurposeDef(BaseModel):
+    key: str
+    label: str
+    hint: str
+    models: str
+    basic_note: str
+    unsupported: list[str] = Field(default_factory=list)
+    solvers: list[SolverDef]
+
+
+def load() -> list[PurposeDef]:
+    """매번 읽는다 — 몇 KB 이고, 표를 고친 뒤 서버를 다시 띄우지 않아도 된다."""
+    raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
+    return [PurposeDef.model_validate(one) for one in raw["purposes"]]
+
+
+@dataclass(frozen=True)
+class MissingPart:
+    label: str
+    tests: tuple[str, ...]
+    """그 블록을 내는 시험 종류 key."""
+
+
+@dataclass(frozen=True)
+class FormatState:
+    key: str
+    label: str
+    extension: str
+    level: Level
+    card: PropertyCard | None
+    """이 형식으로 나오는 카드(확정된 것 먼저). 없으면 안 나온다."""
+    missing: tuple[MissingPart, ...] = ()
+
+
+@dataclass(frozen=True)
+class SolverState:
+    key: str
+    label: str
+    state: State
+    formats: tuple[FormatState, ...]
+
+
+@dataclass(frozen=True)
+class PurposeState:
+    key: str
+    state: State
+    solvers: tuple[SolverState, ...] = field(default_factory=tuple)
+
+
+def best(states: list[State]) -> State:
+    return min(states, key=_ORDER.index, default="none")
+
+
+def _missing(deck: export.Deck, target: export.Renderer) -> tuple[MissingPart, ...]:
+    out: dict[str, MissingPart] = {}
+    for need in target.needs:
+        if need.optional or need.block in out or not export.need_gaps(deck, need):
+            continue
+        try:
+            spec = cards.block(need.block)
+        except KeyError:
+            out[need.block] = MissingPart(label=need.block, tests=())
+            continue
+        out[need.block] = MissingPart(label=spec.label, tests=tuple(spec.from_tests))
+    return tuple(out.values())
+
+
+def _format_state(
+    target: export.Renderer,
+    level: Level,
+    decks: list[tuple[PropertyCard, export.Deck]],
+    refuses: Callable[[export.Deck, export.Renderer], str | None],
+) -> FormatState:
+    nearest: tuple[MissingPart, ...] | None = None
+    for card, deck in decks:
+        if not export.missing_for(deck, target):
+            refused = refuses(deck, target)
+            if refused is None:
+                return FormatState(target.key, target.label, target.extension, level, card)
+            gaps: tuple[MissingPart, ...] = (MissingPart(label=refused, tests=()),)
+        else:
+            gaps = _missing(deck, target)
+        if nearest is None or len(gaps) < len(nearest):
+            nearest = gaps
+    if nearest is None:
+        empty = export.Deck(name="NONE", solver_id=1, blocks={}, provenance=())
+        nearest = _missing(empty, target)
+    return FormatState(target.key, target.label, target.extension, level, None, nearest)
+
+
+def assess(
+    purposes: list[PurposeDef],
+    *,
+    decks: list[tuple[PropertyCard, export.Deck]],
+    tested: set[str],
+    renderers: dict[str, export.Renderer],
+    refuses: Callable[[export.Deck, export.Renderer], str | None],
+) -> list[PurposeState]:
+    """재료 하나를 목적마다 대어 본다. `decks` 는 확정된 카드가 앞이다.
+
+    `renderers` 에 없는 key(사용 중단된 형식 · 표의 오타)는 건너뛴다 — 오타는 시험이 잡는다.
+    """
+    done: dict[str, FormatState] = {}
+
+    def of(key: str, level: Level) -> FormatState:
+        # 같은 형식이 여러 목적에 선다(`abaqus` 는 넷) — 한 번만 대어 본다.
+        found = done.get(key)
+        if found is None:
+            found = _format_state(renderers[key], level, decks, refuses)
+            done[key] = found
+        if found.level == level:
+            return found
+        return FormatState(
+            found.key, found.label, found.extension, level, found.card, found.missing
+        )
+
+    out: list[PurposeState] = []
+    for purpose in purposes:
+        solvers: list[SolverState] = []
+        for solver in purpose.solvers:
+            formats = [of(key, "full") for key in solver.full if key in renderers]
+            formats += [of(key, "basic") for key in solver.basic if key in renderers]
+            if not formats:
+                continue
+            if any(one.card and one.level == "full" for one in formats):
+                state: State = "ready"
+            elif any(one.card for one in formats):
+                state = "basic"
+            elif any(tested & set(gap.tests) for one in formats for gap in one.missing):
+                state = "data"
+            else:
+                state = "none"
+            solvers.append(SolverState(solver.key, solver.label, state, tuple(formats)))
+        out.append(
+            PurposeState(purpose.key, best([one.state for one in solvers]), tuple(solvers))
+        )
+    return out

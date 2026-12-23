@@ -35,6 +35,12 @@ const RUN_ID = `E2E${Date.now().toString().slice(-8)}`
 
 test.describe.configure({ mode: 'serial' })
 
+// 이 줄기는 **기존 화면**을 밟는다. 새 브라우저의 첫 화면은 일반 모드(`/easy`)라
+// 고급으로 정해 놓고 시작한다(ADR 0097).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('mnx.mode', 'advanced'))
+})
+
 /**
  * 기준정보 피커에서 값을 고른다. 없으면 새로 만든다.
  *

@@ -1381,6 +1381,28 @@ class PartFacetOut(BaseModel):
     count: int
 
 
+class PartTreeMaterialOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class PartTreePartOut(BaseModel):
+    part: str
+    part_codes: list[str]
+    materials: list[PartTreeMaterialOut]
+
+
+class PartTreeProductOut(BaseModel):
+    product: str
+    parts: list[PartTreePartOut]
+
+
+class PartTreeOut(BaseModel):
+    products: list[PartTreeProductOut]
+    truncated: bool
+    """줄이 상한을 넘어 뒤가 잘렸나 — 화면이 「이것이 전부」 라고 말하지 않게."""
+
+
 class MaterialPartPage(BaseModel):
     items: list[MaterialPartOut]
     total: int
