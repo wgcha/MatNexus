@@ -565,6 +565,7 @@ export const EASY_GROUPS: NavGroup[] = [
       { label: '내 바구니', icon: ShoppingBasket, to: '/easy/baskets' },
       { label: 'HyperMesh 연결', icon: Plug, to: '/easy/hypermesh' },
       { label: 'Ansys 연결', icon: Plug, to: '/easy/ansys' },
+      { label: 'Abaqus 연결', icon: Plug, to: '/easy/abaqus' },
       { label: '가이드', icon: BookOpen, to: '/guide' },
       { label: '공지 · VOC', icon: Megaphone, to: '/notices', counter: 'unreadNotices' },
     ],

@@ -3293,6 +3293,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/plugins/abaqus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Abaqus Plugin
+         * @description Abaqus/CAE 플러그인 zip. **토큰은 싣지 않는다**(HyperMesh 와 같다).
+         *
+         *     파이썬은 ASCII 로 — Abaqus 2023 까지의 Python 2.7 과 그 뒤의 3.10 이 함께 읽는다.
+         */
+        get: operations["abaqus_plugin_api_fitting_plugins_abaqus_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/plugins/hypermesh": {
         parameters: {
             query?: never;
@@ -30622,6 +30644,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckReadinessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abaqus_plugin_api_fitting_plugins_abaqus_get: {
+        parameters: {
+            query: {
+                /** @description 플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다. */
+                server: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
