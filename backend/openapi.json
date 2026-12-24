@@ -29950,13 +29950,25 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanted"
           }
         },
         "required": [
           "key",
           "label",
           "state",
-          "formats"
+          "formats",
+          "wanted"
         ],
         "title": "PurposeSolverStateOut",
         "type": "object"
@@ -37444,6 +37456,194 @@
           "matched_profile"
         ],
         "title": "StructurePreviewOut",
+        "type": "object"
+      },
+      "SubstituteOut": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "values",
+              "grade"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "card_code": {
+            "title": "Card Code",
+            "type": "string"
+          },
+          "card_status": {
+            "title": "Card Status",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "format_label": {
+            "title": "Format Label",
+            "type": "string"
+          },
+          "grade": {
+            "title": "Grade",
+            "type": "string"
+          },
+          "material_code": {
+            "title": "Material Code",
+            "type": "string"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "same_category": {
+            "title": "Same Category",
+            "type": "boolean"
+          },
+          "same_grade": {
+            "title": "Same Grade",
+            "type": "boolean"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SubstituteValueOut"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "material_code",
+          "material_name",
+          "category",
+          "grade",
+          "same_category",
+          "same_grade",
+          "basis",
+          "card_code",
+          "card_status",
+          "format_label",
+          "values",
+          "unknown"
+        ],
+        "title": "SubstituteOut",
+        "type": "object"
+      },
+      "SubstituteValueOut": {
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "boolean"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "number"
+          },
+          "mine_source": {
+            "enum": [
+              "measured",
+              "declared",
+              "card",
+              "literature"
+            ],
+            "title": "Mine Source",
+            "type": "string"
+          },
+          "si_unit": {
+            "title": "Si Unit",
+            "type": "string"
+          },
+          "theirs": {
+            "title": "Theirs",
+            "type": "number"
+          },
+          "theirs_source": {
+            "enum": [
+              "measured",
+              "declared",
+              "card",
+              "literature"
+            ],
+            "title": "Theirs Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "si_unit",
+          "mine",
+          "theirs",
+          "mine_source",
+          "theirs_source",
+          "difference",
+          "close"
+        ],
+        "title": "SubstituteValueOut",
+        "type": "object"
+      },
+      "SubstitutesOut": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubstituteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "lacking": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lacking",
+            "type": "array"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "found",
+          "unknown",
+          "lacking",
+          "items"
+        ],
+        "title": "SubstitutesOut",
         "type": "object"
       },
       "SummaryImportItemOut": {
@@ -51013,6 +51213,72 @@
           }
         },
         "summary": "Resample Methods",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/substitutes": {
+      "get": {
+        "description": "목적에 **맞는**(`full`) 카드가 있는 재료만 권한다 — 모자란 카드를 남의 재료로 받으면\n두 번 어긋난다.",
+        "operationId": "find_substitutes_api_fitting_substitutes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`GET /fitting/purposes` 의 key",
+            "in": "query",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "description": "`GET /fitting/purposes` 의 key",
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
+            "description": "그 목적의 솔버 key",
+            "in": "query",
+            "name": "solver",
+            "required": true,
+            "schema": {
+              "description": "그 목적의 솔버 key",
+              "title": "Solver",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Substitutes",
         "tags": [
           "fitting"
         ]

@@ -21,6 +21,11 @@ describe('주소에 담긴 흐름', () => {
     expect(read('m=a&purpose=drop&solver=dyna')).toMatchObject({ step: 'material', solver: 'dyna' })
   })
 
+  it('무엇 대신 보는지가 주소에 남는다', () => {
+    expect(read('step=card&m=b&purpose=drop&solver=dyna&instead=a').instead).toBe('a')
+    expect(read('m=b').instead).toBe('')
+  })
+
   it('검색어를 주소에 안전하게 적는다', () => {
     expect(new URL(flowHref({ q: 'PC/ABS & 유리' }), 'http://x').searchParams.get('q')).toBe(
       'PC/ABS & 유리'

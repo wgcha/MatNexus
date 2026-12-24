@@ -8,6 +8,7 @@ import { SolverStep } from '@/modules/easy/SolverStep'
 import { easyApi } from '@/modules/easy/api'
 import { useFlow } from '@/modules/easy/flow'
 import { PathBar } from '@/modules/easy/parts'
+import { materialsApi } from '@/modules/materials/api'
 import { EmptyState } from '@/shared/components/EmptyState'
 import { ErrorNotice } from '@/shared/components/ErrorNotice'
 import { Button } from '@/shared/components/ui/button'
@@ -17,23 +18,33 @@ import { useResource } from '@/shared/hooks/useResource'
 export default function EasyCardsPage() {
   const { flow, go } = useFlow()
   const purposes = useResource(() => easyApi.purposes(), [])
-  const states = useResource(() => easyApi.readiness(flow.materials), [flow.materials.join()])
+  const asked = flow.materials.join()
+  const states = useResource(
+    () => easyApi.readiness(flow.materials).then((rows) => ({ asked, rows })),
+    [asked]
+  )
+  const settled = states.data?.asked === asked
 
-  const byId = new Map((states.data ?? []).map((one) => [one.material_id, one]))
+  const byId = new Map((states.data?.rows ?? []).map((one) => [one.material_id, one]))
   // 고르는 도중에는 앞서 받은 답이 남아 있다 — 지금 고른 것만 보인다.
   const rows = flow.materials.flatMap((id) => byId.get(id) ?? [])
   const purpose = purposes.data?.find((one) => one.key === flow.purpose)
   const solver = purpose?.solvers.find((one) => one.key === flow.solver)
-  const gone = !states.loading && !states.error ? flow.materials.length - rows.length : 0
+  // 대체 재료를 보는 동안 — 원래 재료의 이름. 못 읽어도 화면은 선다.
+  const original = useResource(
+    () => (flow.instead ? materialsApi.get(flow.instead) : Promise.resolve(null)),
+    [flow.instead]
+  )
+  const gone = settled && !states.error ? flow.materials.length - rows.length : 0
 
   const body = () => {
     if (!purposes.data) return purposes.error ? null : <Skeleton className="h-64 w-full" />
     if (flow.step === 'material')
       return <MaterialStep flow={flow} purposes={purposes.data} chosen={rows} go={go} />
     if (rows.length === 0)
-      return states.loading ? (
+      return states.error ? null : !settled ? (
         <Skeleton className="h-64 w-full" />
-      ) : states.error ? null : (
+      ) : (
         <EmptyState
           title="재료를 찾을 수 없습니다"
           hint="지워졌거나 볼 수 없는 재료입니다."
@@ -44,10 +55,11 @@ export default function EasyCardsPage() {
       return <PurposeStep flow={flow} purposes={purposes.data} rows={rows} go={go} />
     if (flow.step === 'solver' || !solver)
       return <SolverStep flow={flow} purpose={purpose} rows={rows} go={go} />
-    return rows.length > 1 ? (
-      <DeckStep flow={flow} rows={rows} purpose={purpose} />
+    // 한 재료를 바꾸면 새 것을 읽는 동안 줄이 하나로 준다 — 그때 화면이 갈리면 적어 둔 MID 가 날아간다.
+    return rows.length > 1 || (!settled && flow.materials.length > 1) ? (
+      <DeckStep flow={flow} rows={rows} purpose={purpose} go={go} />
     ) : (
-      <CardStep key={rows[0].material_id} flow={flow} row={rows[0]} purpose={purpose} />
+      <CardStep key={rows[0].material_id} flow={flow} row={rows[0]} purpose={purpose} go={go} />
     )
   }
 
@@ -67,6 +79,25 @@ export default function EasyCardsPage() {
       <ErrorNotice error={purposes.error ?? states.error} className="mb-4" />
       {gone > 0 && rows.length > 0 && (
         <p className="mb-4 text-sm">고른 재료 {gone}종은 지워졌거나 볼 수 없어 뺐습니다.</p>
+      )}
+      {flow.instead && flow.step === 'card' && rows.length === 1 && (
+        <div
+          role="note"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <span>
+            {original.data?.record_name ?? '고른 재료'} 대신 {rows[0].material_name} 의 카드를 보고
+            있습니다. 다른 재료의 물성입니다.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => go({ materials: [flow.instead] })}
+          >
+            원래 재료로
+          </Button>
+        </div>
       )}
       {body()}
     </div>

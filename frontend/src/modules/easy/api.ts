@@ -20,6 +20,7 @@ export type PartTree = components['schemas']['PartTreeOut']
 export type CardLineage = components['schemas']['CardLineageOut']
 export type Deck = components['schemas']['BomDeckOut']
 export type DeckRow = components['schemas']['BomDeckRowIn']
+export type Substitutes = components['schemas']['SubstitutesOut']
 export type State = 'ready' | 'basic' | 'data' | 'none'
 
 /** 서버가 한 번에 받는 재료 수(`PurposeReadinessRequest`). 부품표 덱의 줄 수와도 같다. */
@@ -33,6 +34,11 @@ export const easyApi = {
       : api.post<MaterialPurposes[]>('/fitting/purpose-readiness', {
           material_ids: ids.slice(0, MATERIAL_LIMIT),
         }),
+  /** 이 목적 · 솔버의 카드가 있고 물성이 가까운 재료. */
+  substitutes: (materialId: string, purpose: string, solver: string) =>
+    api.get<Substitutes>(
+      `/fitting/substitutes?${new URLSearchParams({ material_id: materialId, purpose, solver }).toString()}`
+    ),
   partTree: () => api.get<PartTree>('/materials/parts/tree'),
   lineage: (cardId: string) => api.get<CardLineage>(`/fitting/cards/${cardId}/lineage`),
   /** 여러 재료를 한 파일로 — 고급의 「BOM 혼합 덱」 과 같은 엔드포인트다. */
@@ -80,16 +86,9 @@ export function pickFormat(state: SolverState | undefined): FormatState | undefi
 }
 
 /**
- * 모자란 물성 — 목적에 맞는 형식 가운데 **가장 적게 모자란 것**의 목록. 형식마다 합치면
- * 하나만 있으면 되는 것(고무면 초탄성, 금속이면 경화곡선)을 전부 요청하게 된다.
+ * 모자란 물성 — 이 재료에 만들 형식(`wanted`)의 것. 고르는 일은 서버가 한다: 모자란 수만 세면
+ * 카드 없는 강판이 초탄성을 요청하고(블록이 하나뿐이다), 화면은 재료 계열의 규칙을 모른다.
  */
 export function shortfall(state: SolverState | undefined): FormatState['missing'] {
-  const lists = (state?.formats ?? [])
-    .filter((one) => one.level === 'full' && !one.ready)
-    .map((one) => one.missing)
-    .filter((one) => one.length > 0)
-  return lists.reduce<FormatState['missing']>(
-    (least, one) => (least.length === 0 || one.length < least.length ? one : least),
-    []
-  )
+  return state?.formats.find((one) => one.key === state.wanted)?.missing ?? []
 }

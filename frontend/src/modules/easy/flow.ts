@@ -22,6 +22,8 @@ export interface Flow {
   multi: boolean
   purpose: string
   solver: string
+  /** 이 재료 **대신** 보고 있다 — 다른 재료의 카드임을 화면이 계속 말한다. 없으면 빈 글자. */
+  instead: string
 }
 
 export function readFlow(params: URLSearchParams): Flow {
@@ -40,6 +42,7 @@ export function readFlow(params: URLSearchParams): Flow {
     multi: params.get('multi') === '1' || materials.length > 1,
     purpose,
     solver,
+    instead: params.get('instead') ?? '',
   }
 }
 
@@ -51,6 +54,7 @@ export function flowParams(flow: Partial<Flow>): URLSearchParams {
   if (flow.materials?.length) params.set('m', flow.materials.join(','))
   if (flow.purpose) params.set('purpose', flow.purpose)
   if (flow.solver) params.set('solver', flow.solver)
+  if (flow.instead) params.set('instead', flow.instead)
   return params
 }
 
@@ -69,6 +73,10 @@ export function useFlow() {
   const [params, setParams] = useSearchParams()
   const flow = readFlow(params)
   const go = (change: Partial<Flow>, replace = false) =>
-    setParams((now) => flowParams({ ...readFlow(now), ...change }), { replace })
+    setParams(
+      // 재료를 다시 고르면 「대신」 도 끝난다.
+      (now) => flowParams({ ...readFlow(now), ...(change.materials && { instead: '' }), ...change }),
+      { replace }
+    )
   return { flow, go }
 }

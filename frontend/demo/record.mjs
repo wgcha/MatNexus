@@ -70,6 +70,10 @@ const seen = new Set()
 for (const row of readiness) {
   await keep(`/materials/${row.material_id}`)
   await keep(`/materials/${row.material_id}/samples`)
+  for (const purpose of row.purposes)
+    for (const solver of purpose.solvers)
+      if (solver.state !== 'ready')
+        await keep(`/fitting/substitutes?material_id=${row.material_id}&purpose=${purpose.key}&solver=${solver.key}`)
   for (const solver of row.purposes.flatMap((one) => one.solvers))
     for (const format of solver.formats) {
       const book = row.catalog_material_id && !format.ready
