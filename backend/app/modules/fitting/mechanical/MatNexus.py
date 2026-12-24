@@ -292,14 +292,14 @@ class Mechanical(object):
         self.api = api
         self.model = api.DataModel.Project.Model
 
-    def bodies(self):
-        """억제하지 않은 바디 전부, 트리 차례로."""
+    def bodies(self, suppressed=False):
+        """바디 전부, 트리 차례로. 억제한 것은 달라고 할 때만."""
         out = []
 
         def walk(item):
             for child in item.Children or []:
                 if kind(child) == "Body":
-                    if not child.Suppressed:
+                    if suppressed or not child.Suppressed:
                         out.append(child)
                 else:
                     walk(child)
@@ -370,9 +370,9 @@ class Mechanical(object):
         return "kelvin" in str(self.api.Application.ActiveMetricTemperatureUnit).lower()
 
     def free_mids(self, count):
-        """MatNexus 가 넣은 어느 것도 안 쓰는 LS-DYNA 번호들."""
+        """MatNexus 가 넣은 어느 것도 안 쓰는 LS-DYNA 번호들. 억제한 바디도 본다 - 다시 켤 수 있다."""
         used = set()
-        for body in self.bodies():
+        for body in self.bodies(suppressed=True):
             for snippet in self.snippets(body):
                 # 번호는 고정 10칸 안에 있고 곡선은 *100+n 이라, 앞 다섯 자리로 본다.
                 for found in re.findall(r"(?<![\d.])(9\d{4})(?:\d\d)?(?![\d.])", snippet.Input):

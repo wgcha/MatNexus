@@ -150,6 +150,10 @@ def test_곡선_번호가_남은_자리는_다시_안_쓴다() -> None:
     host = plugin.Mechanical(api)
     host.bodies()[2].AddCommandSnippet().Input = "*DEFINE_CURVE\n   9000101\n"
     assert host.free_mids(2) == [90002, 90003]
+    # 억제한 바디의 번호도 — 다시 켜면 겹친다.
+    host.bodies()[2].Suppressed = True
+    assert len(host.bodies()) == 2
+    assert host.free_mids(1) == [90002]
 
 
 def test_사람이_넣은_Commands_와_열_재료는_안_끈다(db: Session, server: Any) -> None:
