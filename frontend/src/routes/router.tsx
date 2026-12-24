@@ -100,6 +100,7 @@ const EasyRequestNewPage = lazy(() => import('@/modules/easy/EasyRequestNewPage'
 const EasyBasketsPage = lazy(() => import('@/modules/easy/EasyBasketsPage'))
 const EasyHyperMeshPage = lazy(() => import('@/modules/easy/EasyHyperMeshPage'))
 const EasyAnsysPage = lazy(() => import('@/modules/easy/EasyAnsysPage'))
+const EasyAbaqusPage = lazy(() => import('@/modules/easy/EasyAbaqusPage'))
 const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
 const CompositeOverviewPage = lazy(() => import('@/modules/composite/CompositeOverviewPage'))
@@ -188,6 +189,7 @@ export const router = createBrowserRouter([
           { path: 'easy/baskets', element: <EasyBasketsPage /> },
           { path: 'easy/hypermesh', element: <EasyHyperMeshPage /> },
           { path: 'easy/ansys', element: <EasyAnsysPage /> },
+          { path: 'easy/abaqus', element: <EasyAbaqusPage /> },
           // 관리 모드 — 우리 부서가 받은 의뢰를 상태로 모아 본다.
           { path: 'manage/requests', element: <RequestInboxPage /> },
           // 워크벤치 — 작업은 부서 안에서 함께 밀지만 **보기는 전원**이다(ADR 0035 3단계).

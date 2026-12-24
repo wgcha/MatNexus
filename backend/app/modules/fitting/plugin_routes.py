@@ -1,7 +1,9 @@
-"""CAE 프로그램에 붙이는 플러그인 꾸러미 — HyperMesh(ADR 0098)와 Ansys Mechanical(ADR 0099).
+"""CAE 프로그램에 붙이는 플러그인 꾸러미 — HyperMesh(ADR 0098) · Ansys Mechanical(ADR 0099) ·
+Abaqus/CAE(ADR 0100).
 
     GET /fitting/plugins/hypermesh    `hypermesh/` 폴더를 zip 으로
     GET /fitting/plugins/mechanical   `mechanical/MatNexus.py` 를 스크립트 하나로
+    GET /fitting/plugins/abaqus       `abaqus_cae/` 폴더를 zip 으로
 
 플러그인은 카드 형식을 만들지 않는다. `GET /fitting/cards/{id}/export` 를 받아 그
 프로그램에 넘긴다 — 웹에서 받은 파일과 같은 내용이 들어간다.
@@ -24,6 +26,8 @@ router = APIRouter(prefix="/fitting", tags=["fitting"])
 
 HYPERMESH_DIR = Path(__file__).with_name("hypermesh")
 MECHANICAL_SCRIPT = Path(__file__).with_name("mechanical") / "MatNexus.py"
+#: 폴더 이름이 `abaqus` 가 아닌 것은 Abaqus 가 주는 모듈 이름과 겹치지 않게 하려는 것이다.
+ABAQUS_DIR = Path(__file__).with_name("abaqus_cae")
 
 #: 이 서버의 주소. 받은 파일 안에 그대로 적히므로 주소에 쓰는 글자만 받는다.
 ServerAddress = Annotated[
@@ -91,4 +95,26 @@ def mechanical_plugin(
         content=f'{before}\nSERVER = u"{server}"\n{after}'.encode(),
         media_type="text/x-python",
         headers={"Content-Disposition": 'attachment; filename="MatNexus_Mechanical.py"'},
+    )
+
+
+@router.get("/plugins/abaqus")
+def abaqus_plugin(
+    server: ServerAddress,
+    _: User = Depends(current_user),
+) -> Response:
+    """Abaqus/CAE 플러그인 zip. **토큰은 싣지 않는다**(HyperMesh 와 같다).
+
+    파이썬은 ASCII 로 — Abaqus 2023 까지의 Python 2.7 과 그 뒤의 3.10 이 함께 읽는다.
+    """
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as pack:
+        for path in sorted(ABAQUS_DIR.glob("*.py")):
+            text = ascii_source(path.read_bytes().decode("utf-8").replace("\r\n", "\n"))
+            pack.writestr(f"MatNexus/{path.name}", text)
+        pack.writestr("MatNexus/server.conf", f"server={server}\n")
+    return Response(
+        content=made.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="MatNexus_Abaqus.zip"'},
     )

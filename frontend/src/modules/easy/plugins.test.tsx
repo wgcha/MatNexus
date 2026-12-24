@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
+import EasyAbaqusPage from '@/modules/easy/EasyAbaqusPage'
 import EasyAnsysPage from '@/modules/easy/EasyAnsysPage'
 import EasyHyperMeshPage from '@/modules/easy/EasyHyperMeshPage'
 
@@ -19,6 +20,7 @@ vi.mock('@/shared/api/client', async (importOriginal) => ({
 it.each([
   ['HyperMesh', EasyHyperMeshPage, '/fitting/plugins/hypermesh', 'MatNexus_HyperMesh.zip'],
   ['Ansys', EasyAnsysPage, '/fitting/plugins/mechanical', 'MatNexus_Mechanical.py'],
+  ['Abaqus', EasyAbaqusPage, '/fitting/plugins/abaqus', 'MatNexus_Abaqus.zip'],
 ])('%s: 이 서버 주소로 받고, 읽기 전용 토큰을 한 번 보여 준다', async (name, Page, path, file) => {
   download.mockResolvedValue(undefined)
   post.mockResolvedValue({ token: 'mnx_pat_abc', pat: { name } })

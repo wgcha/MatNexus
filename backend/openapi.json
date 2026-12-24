@@ -50581,6 +50581,51 @@
         ]
       }
     },
+    "/api/fitting/plugins/abaqus": {
+      "get": {
+        "description": "Abaqus/CAE 플러그인 zip. **토큰은 싣지 않는다**(HyperMesh 와 같다).\n\n파이썬은 ASCII 로 — Abaqus 2023 까지의 Python 2.7 과 그 뒤의 3.10 이 함께 읽는다.",
+        "operationId": "abaqus_plugin_api_fitting_plugins_abaqus_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Abaqus Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/plugins/hypermesh": {
       "get": {
         "description": "플러그인 zip. **토큰은 싣지 않는다** — 받은 파일을 동료에게 넘기면 자격까지 넘어간다.",
