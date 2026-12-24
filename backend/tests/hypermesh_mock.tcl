@@ -1,0 +1,31 @@
+# HyperMesh 흉내 - 플러그인이 부르는 명령만. 가져오기는 파일에서 재료 · 곡선 번호를 읽는다.
+namespace eval ::hm {
+    variable profile {OptiStruct {}}
+    variable mats {}
+    variable curves {}
+    variable names {}
+    variable calls {}
+    variable broken 0
+}
+proc hm_info {args} {return mock}
+proc hm_framework {what} {return $::hm::profile}
+proc hm_entitylist {type what} {
+    switch -- $type {mats {return $::hm::mats} curves {return $::hm::curves}}
+    error "unknown entity type $type"
+}
+proc hm_entityinfo {what type name flag} {return [expr {$name in [dict values $::hm::names]}]}
+proc *createstringarray {count args} {
+    if {$count != [llength $args]} {error "string array count"}
+}
+proc *feinputwithdata2 {reader path args} {
+    set in [open $path rb]
+    set data [read $in]
+    close $in
+    lappend ::hm::calls [list $reader $data]
+    if {$::hm::broken} return
+    foreach {all id} [regexp -all -inline -line {^(?:MAT\d\*\s+|/MAT/\w+/)(\d+)} $data] {lappend ::hm::mats $id}
+    foreach {all id} [regexp -all -inline -line {^(?:TABLES1\*|/FUNCT/)(\d+)} $data] {lappend ::hm::curves $id}
+}
+proc *setvalue {type id name} {
+    dict set ::hm::names [string range $id 3 end] [string range $name 5 end]
+}
