@@ -3313,6 +3313,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/plugins/mechanical": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mechanical Plugin
+         * @description Ansys Mechanical 스크립트 하나. **토큰은 싣지 않는다**(HyperMesh 와 같다).
+         */
+        get: operations["mechanical_plugin_api_fitting_plugins_mechanical_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/preview": {
         parameters: {
             query?: never;
@@ -30616,6 +30636,38 @@ export interface operations {
         };
     };
     hypermesh_plugin_api_fitting_plugins_hypermesh_get: {
+        parameters: {
+            query: {
+                /** @description 플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다. */
+                server: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mechanical_plugin_api_fitting_plugins_mechanical_get: {
         parameters: {
             query: {
                 /** @description 플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다. */

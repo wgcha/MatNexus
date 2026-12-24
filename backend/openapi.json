@@ -50626,6 +50626,51 @@
         ]
       }
     },
+    "/api/fitting/plugins/mechanical": {
+      "get": {
+        "description": "Ansys Mechanical 스크립트 하나. **토큰은 싣지 않는다**(HyperMesh 와 같다).",
+        "operationId": "mechanical_plugin_api_fitting_plugins_mechanical_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mechanical Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/preview": {
       "post": {
         "description": "**저장하지 않고** 여러 식을 견줘 본다.\n\n상대 RMSE 순으로 주되 **어느 것이 맞는지는 고르지 않는다.** 적합 구간에서\n비슷한 두 식이 그 밖에서 갈리고, 어디까지 쓸 것인지는 해석하는 사람이 안다.",
