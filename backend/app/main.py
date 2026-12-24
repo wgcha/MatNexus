@@ -27,6 +27,7 @@ from app.modules.catalog import routes as catalog_routes
 from app.modules.catalog import taxonomy_routes as catalog_taxonomy_routes
 from app.modules.commissions import routes as commissions_routes
 from app.modules.fitting import blocks as fitting_blocks
+from app.modules.fitting import plugin_routes as fitting_plugin_routes
 from app.modules.fitting import purpose_routes as fitting_purpose_routes
 from app.modules.fitting import routes as fitting_routes
 from app.modules.formulas import routes as formulas_routes
@@ -141,6 +142,7 @@ def _api_router() -> APIRouter:
     router.include_router(statistics_routes.router)
     router.include_router(fitting_routes.router)
     router.include_router(fitting_purpose_routes.router)
+    router.include_router(fitting_plugin_routes.router)
     router.include_router(formulas_routes.router)
     router.include_router(grouping_routes.router)
     router.include_router(integrations_routes.router)

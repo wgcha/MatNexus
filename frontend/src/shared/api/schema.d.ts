@@ -3293,6 +3293,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/plugins/hypermesh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hypermesh Plugin
+         * @description 플러그인 zip. **토큰은 싣지 않는다** — 받은 파일을 동료에게 넘기면 자격까지 넘어간다.
+         */
+        get: operations["hypermesh_plugin_api_fitting_plugins_hypermesh_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/preview": {
         parameters: {
             query?: never;
@@ -30582,6 +30602,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckReadinessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hypermesh_plugin_api_fitting_plugins_hypermesh_get: {
+        parameters: {
+            query: {
+                /** @description 플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다. */
+                server: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

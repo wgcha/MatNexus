@@ -50581,6 +50581,51 @@
         ]
       }
     },
+    "/api/fitting/plugins/hypermesh": {
+      "get": {
+        "description": "플러그인 zip. **토큰은 싣지 않는다** — 받은 파일을 동료에게 넘기면 자격까지 넘어간다.",
+        "operationId": "hypermesh_plugin_api_fitting_plugins_hypermesh_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hypermesh Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/preview": {
       "post": {
         "description": "**저장하지 않고** 여러 식을 견줘 본다.\n\n상대 RMSE 순으로 주되 **어느 것이 맞는지는 고르지 않는다.** 적합 구간에서\n비슷한 두 식이 그 밖에서 갈리고, 어디까지 쓸 것인지는 해석하는 사람이 안다.",

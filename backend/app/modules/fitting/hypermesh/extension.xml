@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<section name="Extension">
+    <entry name="name" value="MatNexus" />
+    <entry name="displayName" value="MatNexus" />
+    <entry name="version" value="0.1" />
+    <entry name="author" value="MatNexus" />
+    <entry name="description" value="Search MatNexus and register material cards in the current model." />
+    <entry name="supportedClient" value="HyperWorksDesktop" />
+    <entry name="minProductVersion" value="2024" />
+    <entry name="autoLoad" value="true" />
+    <section name="profile" value="HyperMesh">
+        <entry name="ribbonxml" value="ribbon.xml" />
+        <entry name="tclscript" value="init.tcl" />
+    </section>
+</section>
