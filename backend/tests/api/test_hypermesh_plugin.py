@@ -68,7 +68,8 @@ def tcl(tmp_path: Path, script: str) -> str:
         newline="\n",
     )
     done = subprocess.run(
-        [TCLSH, str(path)],
+        # 안 적으면 시스템 인코딩으로 읽어, 한글을 모르는 Windows 에서 견주는 글이 깨진다.
+        [TCLSH, "-encoding", "utf-8", str(path)],
         capture_output=True,
         timeout=60,
         env={**os.environ, "APPDATA": str(tmp_path), "TEMP": str(tmp_path)},

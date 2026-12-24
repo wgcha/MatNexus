@@ -1,9 +1,10 @@
-/** HyperMesh 연결 — 받은 꾸러미에 이 서버 주소가 실리고, 토큰은 읽기 전용이어야 한다. */
+/** 해석 프로그램 연결 — 받은 플러그인에 이 서버 주소가 실리고, 토큰은 읽기 전용이어야 한다. */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
+import EasyAnsysPage from '@/modules/easy/EasyAnsysPage'
 import EasyHyperMeshPage from '@/modules/easy/EasyHyperMeshPage'
 
 const post = vi.fn()
@@ -15,16 +16,19 @@ vi.mock('@/shared/api/client', async (importOriginal) => ({
   downloadFile: (path: string, name: string) => download(path, name),
 }))
 
-it('이 서버 주소로 꾸러미를 받고, 읽기 전용 토큰을 한 번 보여 준다', async () => {
+it.each([
+  ['HyperMesh', EasyHyperMeshPage, '/fitting/plugins/hypermesh', 'MatNexus_HyperMesh.zip'],
+  ['Ansys', EasyAnsysPage, '/fitting/plugins/mechanical', 'MatNexus_Mechanical.py'],
+])('%s: 이 서버 주소로 받고, 읽기 전용 토큰을 한 번 보여 준다', async (name, Page, path, file) => {
   download.mockResolvedValue(undefined)
-  post.mockResolvedValue({ token: 'mnx_pat_abc', pat: { name: 'HyperMesh' } })
-  render(<EasyHyperMeshPage />, { wrapper: MemoryRouter })
+  post.mockResolvedValue({ token: 'mnx_pat_abc', pat: { name } })
+  render(<Page />, { wrapper: MemoryRouter })
 
   fireEvent.click(screen.getByRole('button', { name: '플러그인 받기' }))
   await waitFor(() =>
     expect(download).toHaveBeenCalledWith(
-      `/fitting/plugins/hypermesh?server=${encodeURIComponent(window.location.origin)}`,
-      'MatNexus_HyperMesh.zip'
+      `${path}?server=${encodeURIComponent(window.location.origin)}`,
+      file
     )
   )
   const issue = screen.getByRole('button', { name: '토큰 발급' })
@@ -32,7 +36,7 @@ it('이 서버 주소로 꾸러미를 받고, 읽기 전용 토큰을 한 번 �
   fireEvent.click(issue)
   expect(await screen.findByText('mnx_pat_abc')).toBeInTheDocument()
   expect(post).toHaveBeenCalledWith('/auth/tokens', {
-    name: 'HyperMesh',
+    name,
     read_only: true,
     expires_in_days: 365,
   })

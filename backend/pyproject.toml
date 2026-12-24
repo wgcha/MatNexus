@@ -14,6 +14,9 @@ target-version = "py312"
 # sys.path[0] 이 되므로 이웃 모듈(`_console`)을 그냥 부를 수 있다. 여기 적지
 # 않으면 isort 가 그것을 서드파티로 보아 엉뚱한 자리에 정렬한다.
 src = [".", "scripts"]
+# Ansys Mechanical 이 IronPython 2.7 로 돌리는 파일이다(ADR 0099) — 우리 판의 문법으로 고치면 거기서
+# 안 돈다.
+extend-exclude = ["app/modules/fitting/mechanical"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -50,6 +53,8 @@ extend-immutable-calls = [
 python_version = "3.13"
 strict = true
 files = ["app", "matcore", "tests"]
+# IronPython 2.7 로 도는 파일(위 ruff 와 같은 이유).
+exclude = ["app/modules/fitting/mechanical/"]
 # `mcp_server` 는 별도 venv 라 여기서 import 를 못 푼다. 그쪽 순수 함수를 부르는
 # 시험이 하나 있는데(`test_mcp_retry_plan`), 그 모듈에는 딸린 것이 없어 실행은 된다.
 mypy_path = "../mcp_server"
