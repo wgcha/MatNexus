@@ -9,6 +9,7 @@ import { easyApi, pickFormat, saveText, shortfall, stateFor } from '@/modules/ea
 import type { MaterialPurposes, Purpose, SolverState, State } from '@/modules/easy/api'
 import { requestHref } from '@/modules/easy/flow'
 import type { Flow } from '@/modules/easy/flow'
+import { SubstituteCard } from '@/modules/easy/Substitutes'
 import { BasketDialog, SELECT_CLASS, Segmented, StateBadge, plain } from '@/modules/easy/parts'
 import { useRecent, useRemembered } from '@/modules/easy/store'
 import { STATUS_LABELS, fittingApi } from '@/modules/fitting/api'
@@ -152,27 +153,45 @@ export function CardStep({
   flow,
   row,
   purpose,
+  go,
 }: {
   flow: Flow
   row: MaterialPurposes
   purpose: Purpose
+  go: (change: Partial<Flow>) => void
 }) {
   const state = stateFor(row, purpose.key, flow.solver) as SolverState | undefined
   const [wanted, setWanted] = useState<string | null>(null)
   const ready = (state?.formats ?? []).filter((one) => one.ready && one.card_id)
   const format = ready.find((one) => one.key === wanted) ?? pickFormat(state)
-  if (!format?.card_id) return <NoCard flow={flow} row={row} purpose={purpose} state={state} />
   return (
-    <Ready
-      key={format.key}
-      flow={flow}
-      row={row}
-      purpose={purpose}
-      state={state!}
-      format={format}
-      ready={ready}
-      onFormat={setWanted}
-    />
+    <>
+      {format?.card_id ? (
+        <Ready
+          key={format.key}
+          flow={flow}
+          row={row}
+          purpose={purpose}
+          state={state!}
+          format={format}
+          ready={ready}
+          onFormat={setWanted}
+        />
+      ) : (
+        <NoCard flow={flow} row={row} purpose={purpose} state={state} />
+      )}
+      {/* 기본 카드뿐이어도 권한다 — 목적에 맞는 카드는 없는 것이다. */}
+      {state?.state !== 'ready' && (
+        <SubstituteCard
+          materialId={row.material_id}
+          materialName={row.material_name}
+          purpose={purpose}
+          solver={flow.solver}
+          action="카드 보기"
+          onPick={(id) => go({ materials: [id], instead: row.material_id })}
+        />
+      )}
+    </>
   )
 }
 

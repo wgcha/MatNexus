@@ -3467,6 +3467,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/substitutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Substitutes
+         * @description 목적에 **맞는**(`full`) 카드가 있는 재료만 권한다 — 모자란 카드를 남의 재료로 받으면
+         *     두 번 어긋난다.
+         */
+        get: operations["find_substitutes_api_fitting_substitutes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/unit-systems": {
         parameters: {
             query?: never;
@@ -23754,6 +23775,81 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** SubstituteOut */
+        SubstituteOut: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "values" | "grade";
+            /** Card Code */
+            card_code: string;
+            /** Card Status */
+            card_status: string;
+            /** Category */
+            category: string;
+            /** Format Label */
+            format_label: string;
+            /** Grade */
+            grade: string;
+            /** Material Code */
+            material_code: string;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Same Category */
+            same_category: boolean;
+            /** Same Grade */
+            same_grade: boolean;
+            /** Unknown */
+            unknown: string[];
+            /** Values */
+            values: components["schemas"]["SubstituteValueOut"][];
+        };
+        /** SubstituteValueOut */
+        SubstituteValueOut: {
+            /** Close */
+            close: boolean;
+            /** Difference */
+            difference: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Mine */
+            mine: number;
+            /**
+             * Mine Source
+             * @enum {string}
+             */
+            mine_source: "measured" | "declared" | "card" | "literature";
+            /** Si Unit */
+            si_unit: string;
+            /** Theirs */
+            theirs: number;
+            /**
+             * Theirs Source
+             * @enum {string}
+             */
+            theirs_source: "measured" | "declared" | "card" | "literature";
+        };
+        /** SubstitutesOut */
+        SubstitutesOut: {
+            /** Checked */
+            checked: number;
+            /** Found */
+            found: number;
+            /** Items */
+            items: components["schemas"]["SubstituteOut"][];
+            /** Lacking */
+            lacking: string[];
+            /** Unknown */
+            unknown: number;
+        };
         /**
          * SummaryImportItemOut
          * @description 한 줄의 결과.
@@ -30951,6 +31047,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResampleMethodOut"][];
+                };
+            };
+        };
+    };
+    find_substitutes_api_fitting_substitutes_get: {
+        parameters: {
+            query: {
+                material_id: string;
+                /** @description `GET /fitting/purposes` 의 key */
+                purpose: string;
+                /** @description 그 목적의 솔버 key */
+                solver: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubstitutesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -20,6 +20,7 @@ export type PartTree = components['schemas']['PartTreeOut']
 export type CardLineage = components['schemas']['CardLineageOut']
 export type Deck = components['schemas']['BomDeckOut']
 export type DeckRow = components['schemas']['BomDeckRowIn']
+export type Substitutes = components['schemas']['SubstitutesOut']
 export type State = 'ready' | 'basic' | 'data' | 'none'
 
 /** 서버가 한 번에 받는 재료 수(`PurposeReadinessRequest`). 부품표 덱의 줄 수와도 같다. */
@@ -33,6 +34,11 @@ export const easyApi = {
       : api.post<MaterialPurposes[]>('/fitting/purpose-readiness', {
           material_ids: ids.slice(0, MATERIAL_LIMIT),
         }),
+  /** 이 목적 · 솔버의 카드가 있고 물성이 가까운 재료. */
+  substitutes: (materialId: string, purpose: string, solver: string) =>
+    api.get<Substitutes>(
+      `/fitting/substitutes?${new URLSearchParams({ material_id: materialId, purpose, solver }).toString()}`
+    ),
   partTree: () => api.get<PartTree>('/materials/parts/tree'),
   lineage: (cardId: string) => api.get<CardLineage>(`/fitting/cards/${cardId}/lineage`),
   /** 여러 재료를 한 파일로 — 고급의 「BOM 혼합 덱」 과 같은 엔드포인트다. */

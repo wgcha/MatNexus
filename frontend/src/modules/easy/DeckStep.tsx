@@ -14,6 +14,7 @@ import type { Deck, MaterialPurposes, Purpose, SolverState } from '@/modules/eas
 import { UnitPicker, readMid, useUnits } from '@/modules/easy/CardStep'
 import { requestHref } from '@/modules/easy/flow'
 import type { Flow } from '@/modules/easy/flow'
+import { SubstituteDialog } from '@/modules/easy/Substitutes'
 import { BasketDialog, StateMark, plain } from '@/modules/easy/parts'
 import { useRecent } from '@/modules/easy/store'
 import { STATUS_LABELS } from '@/modules/fitting/api'
@@ -36,10 +37,12 @@ export function DeckStep({
   flow,
   rows,
   purpose,
+  go,
 }: {
   flow: Flow
   rows: MaterialPurposes[]
   purpose: Purpose
+  go: (change: Partial<Flow>) => void
 }) {
   const units = useUnits()
   const { add } = useRecent()
@@ -49,6 +52,7 @@ export function DeckStep({
   const [failed, setFailed] = useState<Error | null>(null)
   const [made, setMade] = useState<Deck | null>(null)
   const [saving, setSaving] = useState(false)
+  const [swapping, setSwapping] = useState<string | null>(null)
 
   const lines = rows.map((row, index) => {
     const state = stateFor(row, purpose.key, flow.solver) as SolverState | undefined
@@ -63,6 +67,7 @@ export function DeckStep({
       fromBook: !format && literature && row.catalog_material_id !== null,
     }
   })
+  const swapped = lines.find((one) => one.row.material_id === swapping)
   const going = lines.filter((one) => one.format || one.fromBook)
   const without = lines.filter((one) => !one.format)
   const basic = lines.filter((one) => one.format?.level === 'basic')
@@ -160,6 +165,17 @@ export function DeckStep({
                         state={!one.format ? 'none' : one.format.level === 'basic' ? 'basic' : 'ready'}
                       />{' '}
                       {one.format?.label ?? (one.fromBook ? '문헌 탄성 물성' : '카드 없음 — 빠짐')}
+                      {!one.format && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="ml-2"
+                          aria-label={`${one.row.material_name} 대체 재료 찾기`}
+                          onClick={() => setSwapping(one.row.material_id)}
+                        >
+                          대체 재료 찾기
+                        </Button>
+                      )}
                     </TableCell>
                     <TableCell>
                       {one.format
@@ -267,6 +283,25 @@ export function DeckStep({
           )}
         </div>
       </div>
+      {swapped && (
+        <SubstituteDialog
+          materialId={swapped.row.material_id}
+          materialName={swapped.row.material_name}
+          purpose={purpose}
+          solver={flow.solver}
+          action="이 재료로 바꾸기"
+          taken={flow.materials}
+          onPick={(id) => {
+            const old = swapped.row.material_id
+            // 해석 모델이 쓰는 번호는 그대로 둔다.
+            setMids((now) => ({ ...now, [id]: swapped.text }))
+            setMade(null)
+            setSwapping(null)
+            go({ materials: flow.materials.map((one) => (one === old ? id : one)) })
+          }}
+          onClose={() => setSwapping(null)}
+        />
+      )}
       {saving && <BasketDialog materials={flow.materials} onClose={() => setSaving(false)} />}
     </>
   )

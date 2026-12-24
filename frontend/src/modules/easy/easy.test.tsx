@@ -11,7 +11,7 @@ import EasyCardsPage from '@/modules/easy/EasyCardsPage'
 import { isStale } from '@/modules/easy/EasyHomePage'
 import EasyRequestNewPage, { requestItems } from '@/modules/easy/EasyRequestNewPage'
 import { pickFormat, shortfall, stateFor } from '@/modules/easy/api'
-import type { SolverState } from '@/modules/easy/api'
+import type { SolverState, Substitutes } from '@/modules/easy/api'
 import { DROP, format, material } from '@/modules/easy/fixtures'
 
 const get = vi.fn()
@@ -30,17 +30,57 @@ const ready = material('a', 'ready', [format('dyna_rate', 'full', '1'), format('
 const basic = material('b', 'basic', [format('dyna_rate', 'full', null), format('dyna', 'basic', '2')])
 const none = material('c', 'none', [format('dyna_rate', 'full', null), format('dyna', 'basic', null)])
 const book = material('d', 'none', [format('dyna_rate', 'full', null)], 'cat1')
+const NO_SUBSTITUTE: Substitutes = { checked: 0, found: 0, unknown: 0, lacking: [], items: [] }
+const SUBSTITUTES: Substitutes = {
+  checked: 9,
+  found: 1,
+  unknown: 0,
+  lacking: [],
+  items: [
+    {
+      material_id: 'a',
+      material_code: 'M-a',
+      material_name: '재료 a',
+      category: 'Steel',
+      grade: 'A',
+      same_category: true,
+      same_grade: false,
+      basis: 'values',
+      card_code: 'C-1',
+      card_status: 'published',
+      format_label: '속도별 소성',
+      values: [
+        {
+          key: 'mechanical.yield_strength',
+          label: '항복강도',
+          si_unit: 'Pa',
+          mine: 300e6,
+          theirs: 360e6,
+          mine_source: 'measured',
+          theirs_source: 'card',
+          difference: 0.2,
+          close: false,
+        },
+      ],
+      unknown: [],
+    },
+  ],
+}
+let substitutes = NO_SUBSTITUTE
 let rows = [ready, basic, none, book]
 
 beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
   rows = [ready, basic, none, book]
+  substitutes = NO_SUBSTITUTE
   get.mockImplementation((path: string) => {
     if (path === '/fitting/purposes') return Promise.resolve([DROP])
     if (path === '/fitting/unit-systems') return Promise.resolve(UNITS)
     if (path === '/workspaces/options')
       return Promise.resolve([{ slug: 'lab', name: '시험랩', path: '시험랩', depth: 0 }])
+    if (path.startsWith('/fitting/substitutes?')) return Promise.resolve(substitutes)
+    if (path === '/materials/c') return Promise.resolve({ id: 'c', record_name: '재료 c' })
     if (path.endsWith('/samples')) return Promise.resolve([{ id: 's1' }])
     return Promise.reject(new Error(`모르는 주소 ${path}`))
   })
@@ -139,6 +179,46 @@ describe('카드 받기', () => {
     fireEvent.change(await screen.findByLabelText('재료 b MID'), { target: { value: '1001' } })
     expect(await screen.findByText(/겹치지 않는/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /한 파일로 받기/ })).toBeDisabled()
+  })
+})
+
+describe('대체 재료', () => {
+  it('값의 차이를 보이고, 고르면 무엇 대신인지 계속 말한다', async () => {
+    substitutes = SUBSTITUTES
+    rows = [none, basic]
+    page(<EasyCardsPage />, '/easy/cards?step=card&m=c&purpose=drop&solver=dyna')
+    expect(await screen.findByText('+20%')).toBeInTheDocument()
+    expect(screen.getByText('300 MPa')).toBeInTheDocument()
+    substitutes = { ...SUBSTITUTES, items: [{ ...SUBSTITUTES.items[0], material_id: 'b' }] }
+    rows = [none, { ...none, material_id: 'a', material_name: '재료 a' }]
+    fireEvent.click(screen.getByRole('button', { name: '재료 a 카드 보기' }))
+    expect(await screen.findByText(/재료 c 대신 재료 a 의 카드/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '원래 재료로' }))
+    await waitFor(() => expect(screen.queryByText(/대신 재료 a 의 카드/)).not.toBeInTheDocument())
+  })
+
+  it('목적에 맞는 카드가 있으면 권하지 않는다', async () => {
+    substitutes = SUBSTITUTES
+    page(<EasyCardsPage />, '/easy/cards?step=card&m=a&purpose=drop&solver=dyna')
+    expect(await screen.findByRole('heading', { name: 'dyna_rate' })).toBeInTheDocument()
+    expect(get.mock.calls.some(([path]) => path.startsWith('/fitting/substitutes'))).toBe(false)
+  })
+
+  it('못 찾은 까닭을 가른다 — 이 재료에 견줄 값이 없다', async () => {
+    substitutes = { ...NO_SUBSTITUTE, checked: 9, lacking: ['항복강도', '인장강도'] }
+    page(<EasyCardsPage />, '/easy/cards?step=card&m=c&purpose=drop&solver=dyna')
+    expect(await screen.findByText(/항복강도 또는 인장강도.*값을 적으면/)).toBeInTheDocument()
+  })
+
+  it('여러 재료에서는 그 줄만 바꾸고 MID 를 지킨다', async () => {
+    substitutes = SUBSTITUTES
+    page(<EasyCardsPage />, '/easy/cards?step=card&m=b,c&purpose=drop&solver=dyna')
+    fireEvent.change(await screen.findByLabelText('재료 c MID'), { target: { value: '77' } })
+    fireEvent.click(screen.getByRole('button', { name: '재료 c 대체 재료 찾기' }))
+    fireEvent.click(await screen.findByRole('button', { name: '재료 a 이 재료로 바꾸기' }))
+    expect(await screen.findByLabelText('재료 a MID')).toHaveValue('77')
+    expect(screen.getByLabelText('재료 b MID')).toHaveValue('1001')
+    expect(screen.queryByLabelText('재료 c MID')).not.toBeInTheDocument()
   })
 })
 

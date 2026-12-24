@@ -52,13 +52,30 @@ class PurposeDef(BaseModel):
     models: str
     basic_note: str
     unsupported: list[str] = Field(default_factory=list)
+    compare: list[str] = Field(default_factory=list)
+    """대체 재료를 고를 때 견주는 물성(`load_properties` 의 key)."""
+    core: list[str] = Field(default_factory=list)
+    """`compare` 가운데 하나는 견줘져야 「비슷하다」 고 한다."""
     solvers: list[SolverDef]
+
+
+class PropertyDef(BaseModel):
+    label: str
+    si_unit: str
+    within: float = Field(gt=0)
+    """「가깝다」 로 보는 차이의 비율."""
 
 
 def load() -> list[PurposeDef]:
     """매번 읽는다 — 몇 KB 이고, 표를 고친 뒤 서버를 다시 띄우지 않아도 된다."""
     raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
     return [PurposeDef.model_validate(one) for one in raw["purposes"]]
+
+
+def load_properties() -> dict[str, PropertyDef]:
+    """대체 재료가 견주는 물성 — 문헌 물성 키로 적는다."""
+    raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
+    return {key: PropertyDef.model_validate(one) for key, one in raw["properties"].items()}
 
 
 @dataclass(frozen=True)

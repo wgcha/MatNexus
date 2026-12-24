@@ -39,6 +39,7 @@ FILES = {
     "fitting": APP / "fitting" / "routes.py",
     "fitting_purposes": APP / "fitting" / "purpose_routes.py",
     "fitting_card_updates": APP / "fitting" / "card_updates.py",
+    "fitting_substitutes": APP / "fitting" / "substitute_routes.py",
     "grouping": APP / "grouping" / "routes.py",
     "viscoelastic": APP / "viscoelastic" / "routes.py",
     "catalog": APP / "catalog" / "routes.py",
