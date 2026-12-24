@@ -202,6 +202,50 @@ def choices(row, purpose):
     return out
 
 
+# ── 모델에 넣은 카드 다시 보기 ──────────────────────────────────────────────────
+
+
+def check(server, used, units):
+    """`used` 는 `[(모델의 자리, 카드 번호, 형식), ...]`. 서버의 최신 카드와 견준 답에 `where` 를 붙여,
+    볼 것이 있는 재료부터 준다. 무엇이 다른지 적는 글은 서버가 만든다."""
+    places, order = {}, []
+    for where, code, key in used:
+        if (code, key) not in places:
+            places[(code, key)] = []
+            order.append((code, key))
+        places[(code, key)].append(where)
+    if not order:
+        return []
+    items = [{"card_code": code, "format": key} for code, key in order]
+    found = server.read("/fitting/card-updates", {"items": items, "units": units})
+    for one in found:
+        one["where"] = places[(one["card_code"], one["format"])]
+    return sorted(found, key=lambda one: not one["alert"])
+
+
+def alerts(found):
+    return len([one for one in found if one["alert"]])
+
+
+def check_lines(found, place):
+    """견준 결과를 사람이 읽을 줄들로. `place` 는 자리를 부르는 말."""
+    if not found:
+        return [u"이 모델에는 플러그인으로 등록한 MatNexus 재료가 없습니다."]
+    lines = [u"재료 %d종 모두 바꿀 것이 없습니다." % len(found)]
+    if alerts(found):
+        lines = [u"재료 %d종 중 %d종을 확인하세요." % (len(found), alerts(found))]
+    for one in found:
+        head = u"[확인] " if one["alert"] else u""
+        lines += [u"", u"%s%s · %s" % (head, one["material_name"] or u"?", one["card_code"])]
+        lines.append(u"  %s: %s" % (place, u", ".join(one["where"])))
+        lines.append(u"  " + one["message"])
+        lines += [u"    " + change for change in one["changes"]]
+    return lines
+
+
+HINT = u"카드 번호로 견줍니다. 등록한 뒤 모델에서 직접 고친 값은 보지 않습니다."
+
+
 # ── 재료 이름 ───────────────────────────────────────────────────────────────────
 
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,79}$")
@@ -240,6 +284,23 @@ def blocks(text):
         else:
             out[-1][2].append([float(cell) for cell in cells if cell])
     return out
+
+
+def about(row, found, units):
+    """재료의 설명(Description)에 남기는 한 줄. `origin` 이 거꾸로 읽는다. ASCII."""
+    made = u"MatNexus %s, card %s, format %s, units %s" % (
+        row["material_code"],
+        found["card_code"],
+        found["key"],
+        units,
+    )
+    return made.encode("ascii", "replace").decode("ascii")
+
+
+def origin(description):
+    """설명에서 `(카드 번호, 형식)`. 플러그인이 넣은 재료가 아니면 None."""
+    found = re.search(r"MatNexus .*card (C-\d+), format (\w+)", plain(description or ""))
+    return found.groups() if found else None
 
 
 def snippet(text, name, about):

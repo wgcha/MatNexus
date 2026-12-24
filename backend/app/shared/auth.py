@@ -59,6 +59,8 @@ READ_ONLY_POSTS: frozenset[tuple[str, str]] = frozenset(
         ("app.modules.fitting.routes", "scan_deck"),
         # HyperMesh 플러그인이 읽기 전용 토큰으로 부른다(ADR 0098).
         ("app.modules.fitting.purpose_routes", "purpose_readiness"),
+        # 세 플러그인이 모델에 넣은 카드를 다시 볼 때(ADR 0101).
+        ("app.modules.fitting.card_updates", "card_updates"),
         ("app.modules.tests.formats", "check_profile"),
         ("app.modules.tests.formats", "preview"),
         ("app.modules.tests.formats", "try_profile"),

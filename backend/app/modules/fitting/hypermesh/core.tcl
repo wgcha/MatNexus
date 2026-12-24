@@ -410,6 +410,84 @@ proc ::MatNexus::name_material {id name} {
     return $safe
 }
 
+# 재료에 카드 번호와 형식을 붙여 둔다. 가져오기는 주석을 버리므로, 안 붙이면 나중에 이 재료가
+# 어느 카드였는지 알 길이 없다. 메타데이터는 모델 파일에 함께 저장되고 해석 덱에는 안 나간다.
+# 되읽어 확인한 결과를 1/0 으로 준다.
+proc ::MatNexus::mark_material {id format} {
+    set mark "[dict get $format card_code] [dict get $format key]"
+    if {[catch {
+        *createmark mats 1 $id
+        *metadatamarkstring mats 1 MatNexus $mark
+        *clearmark mats 1
+        set back [hm_getvalue mats id=$id metadata_value=MatNexus]
+    } why]} {
+        note "metadata $id: $why"
+        return 0
+    }
+    if {$back ne $mark} {note "metadata $id: '$back'"}
+    return [expr {$back eq $mark}]
+}
+
+# 이 모델에서 플러그인으로 등록한 재료들: {번호 이름 카드 형식} 의 목록.
+proc ::MatNexus::registered {} {
+    set out {}
+    foreach id [entity_ids mats] {
+        # 붙인 적 없는 재료에서는 오류가 나거나 빈 글자가 온다.
+        if {[catch {hm_getvalue mats id=$id metadata_value=MatNexus} mark]} continue
+        if {![regexp {^(C-\d+) (\S+)$} $mark -> card format]} continue
+        set name ""
+        catch {set name [hm_getvalue mats id=$id dataname=name]}
+        lappend out [list $id $name $card $format]
+    }
+    return $out
+}
+
+# 등록해 둔 재료를 서버의 최신 카드와 견준다. 답마다 where(모델의 재료들)를 붙여, 볼 것이
+# 있는 재료부터 준다. 무엇이 다른지 적는 글은 서버가 만든다.
+proc ::MatNexus::check {units} {
+    set places [dict create]
+    foreach one [registered] {
+        lassign $one id name card format
+        dict lappend places [list $card $format] [string trim "$id $name"]
+    }
+    if {[dict size $places] == 0} {return {}}
+    set items [lmap key [dict keys $places] {
+        format {{"card_code":"%s","format":"%s"}} {*}$key
+    }]
+    set answers [post /fitting/card-updates \
+        "{\"items\":\[[join $items ,]\],\"units\":\"$units\"}"]
+    set first {}
+    set later {}
+    foreach one $answers {
+        set key [list [dict get $one card_code] [dict get $one format]]
+        dict set one where [dict get $places $key]
+        if {[dict get $one alert]} {lappend first $one} else {lappend later $one}
+    }
+    return [concat $first $later]
+}
+
+proc ::MatNexus::alerts {found} {
+    return [llength [lmap one $found {expr {[dict get $one alert] ? 1 : [continue]}}]]
+}
+
+# 견준 결과를 사람이 읽을 글로.
+proc ::MatNexus::check_text {found} {
+    if {[llength $found] == 0} {
+        return "이 모델에는 플러그인으로 등록한 MatNexus 재료가 없습니다."
+    }
+    set count [alerts $found]
+    set lines [list [expr {$count
+        ? "재료 [llength $found]종 중 ${count}종을 확인하세요."
+        : "재료 [llength $found]종 모두 바꿀 것이 없습니다."}]]
+    foreach one $found {
+        set name [dict get $one material_name]
+        lappend lines "" "[expr {[dict get $one alert] ? "\[확인\] " : ""}][expr {$name eq "" ? "?" : $name}] · [dict get $one card_code]"
+        lappend lines "  모델의 재료: [join [dict get $one where] {, }]" "  [dict get $one message]"
+        foreach change [dict get $one changes] {lappend lines "    $change"}
+    }
+    return [join $lines \n]
+}
+
 # 카드 하나를 모델에 등록한다. 사람에게 보일 한 줄을 돌려준다.
 proc ::MatNexus::register {row format solver units} {
     set now [model_solver]
@@ -421,8 +499,11 @@ proc ::MatNexus::register {row format solver units} {
         set name [name_material $id [dict get $row material_name]]
         if {$name eq "" } {name_material $id [dict get $row material_code]}
     }
+    set marked 1
+    foreach one $made {if {![mark_material $one $format]} {set marked 0}}
     set text "등록했습니다: [dict get $row material_name], 재료 번호 [join $made {, }]"
     if {$made ne [list $mid]} {append text " (요청한 번호 ${mid} 와 다릅니다. 곡선 연결을 확인하세요)"}
+    if {!$marked} {append text " (카드 번호를 남기지 못해 「모델 재료 확인」 에는 안 나옵니다)"}
     return $text
 }
 
