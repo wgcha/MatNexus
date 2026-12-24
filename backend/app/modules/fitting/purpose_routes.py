@@ -81,6 +81,10 @@ class PurposeSolverStateOut(BaseModel):
     label: str
     state: purposes.State
     formats: list[PurposeFormatOut]
+    wanted: str | None
+    """목적에 맞는 카드가 없을 때 이 재료에 만들 형식의 key.
+
+    모자란 물성은 그 형식의 `missing` 이다."""
 
 
 class PurposeStateOut(BaseModel):
@@ -186,6 +190,7 @@ def purpose_readiness(
     }
 
     table = purposes.load()
+    first = purposes.load_first_blocks()
     targets = {one.key: one for one in renderers.all_renderers(db)}
     out: list[MaterialPurposesOut] = []
     for material_id in ids:
@@ -199,6 +204,7 @@ def purpose_readiness(
             tested=have,
             renderers=targets,
             refuses=_refuses,
+            first=first.get(material.family.casefold()),
         )
         catalog = linked.get(material_id)
         out.append(
@@ -228,6 +234,7 @@ def _solver_out(
         key=solver.key,
         label=solver.label,
         state=solver.state,
+        wanted=solver.wanted,
         formats=[
             PurposeFormatOut(
                 key=one.key,

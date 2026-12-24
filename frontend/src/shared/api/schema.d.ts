@@ -20793,6 +20793,8 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "basic" | "data" | "none";
+            /** Wanted */
+            wanted: string | null;
         };
         /** PurposeStateOut */
         PurposeStateOut: {

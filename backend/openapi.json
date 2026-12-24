@@ -29950,13 +29950,25 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanted"
           }
         },
         "required": [
           "key",
           "label",
           "state",
-          "formats"
+          "formats",
+          "wanted"
         ],
         "title": "PurposeSolverStateOut",
         "type": "object"

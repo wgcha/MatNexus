@@ -78,6 +78,15 @@ def load_properties() -> dict[str, PropertyDef]:
     return {key: PropertyDef.model_validate(one) for key, one in raw["properties"].items()}
 
 
+def load_first_blocks() -> dict[str, list[str]]:
+    """재료 계열마다 먼저 보는 블록 — 고무에 소성 표를, 강판에 초탄성을 요청하지 않게 한다."""
+    raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
+    return {
+        family.casefold(): [str(one) for one in blocks]
+        for family, blocks in raw["first_blocks"].items()
+    }
+
+
 @dataclass(frozen=True)
 class MissingPart:
     label: str
@@ -102,6 +111,8 @@ class SolverState:
     label: str
     state: State
     formats: tuple[FormatState, ...]
+    wanted: str | None = None
+    """이 재료에 만들 형식 — 모자란 물성과 요청 항목을 이것으로 적는다(`wanted_format`)."""
 
 
 @dataclass(frozen=True)
@@ -152,6 +163,38 @@ def _format_state(
     return FormatState(target.key, target.label, target.extension, level, None, nearest)
 
 
+def wanted_format(
+    formats: list[FormatState], renderers: dict[str, export.Renderer], first: list[str]
+) -> str | None:
+    """목적에 맞는 카드가 없을 때 **이 재료에** 만들 형식.
+
+    모자란 블록의 수로 고르면 안 된다 — 초탄성은 블록 하나, 탄소성은 둘(탄성 · 소성 표)이라
+    카드 없는 강판이 늘 초탄성을 요청했다. 필요한 것 가운데 모자란 **비율**로 견주고, 같으면
+    표에 앞선 것이다. `first`(그 재료 계열이 먼저 보는 블록)가 필요한 형식이 있으면 그 안에서만
+    고르고, 목적에 맞는 형식에 없으면 기본 형식에서도 찾는다(고무 낙하 = 초탄성).
+    """
+    full = [one for one in formats if one.level == "full"]
+    if any(one.card for one in full):
+        return None
+
+    def needs(one: FormatState) -> set[str]:
+        return {need.block for need in renderers[one.key].needs if not need.optional}
+
+    pool = full
+    for block in first:
+        fits = [one for one in full if block in needs(one)] or [
+            one for one in formats if block in needs(one)
+        ]
+        if fits:
+            pool = fits
+            break
+    # min 은 같은 값 가운데 앞의 것을 준다.
+    chosen = min(
+        pool, key=lambda one: len(one.missing) / max(len(needs(one)), 1), default=None
+    )
+    return chosen.key if chosen else None
+
+
 def assess(
     purposes: list[PurposeDef],
     *,
@@ -159,10 +202,12 @@ def assess(
     tested: set[str],
     renderers: dict[str, export.Renderer],
     refuses: Callable[[export.Deck, export.Renderer], str | None],
+    first: list[str] | None = None,
 ) -> list[PurposeState]:
     """재료 하나를 목적마다 대어 본다. `decks` 는 확정된 카드가 앞이다.
 
     `renderers` 에 없는 key(사용 중단된 형식 · 표의 오타)는 건너뛴다 — 오타는 시험이 잡는다.
+    `first` 는 이 재료 계열이 먼저 보는 블록(`load_first_blocks`)이다.
     """
     done: dict[str, FormatState] = {}
 
@@ -194,7 +239,10 @@ def assess(
                 state = "data"
             else:
                 state = "none"
-            solvers.append(SolverState(solver.key, solver.label, state, tuple(formats)))
+            wanted = wanted_format(formats, renderers, first or [])
+            solvers.append(
+                SolverState(solver.key, solver.label, state, tuple(formats), wanted)
+            )
         out.append(
             PurposeState(purpose.key, best([one.state for one in solvers]), tuple(solvers))
         )

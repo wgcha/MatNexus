@@ -86,16 +86,9 @@ export function pickFormat(state: SolverState | undefined): FormatState | undefi
 }
 
 /**
- * 모자란 물성 — 목적에 맞는 형식 가운데 **가장 적게 모자란 것**의 목록. 형식마다 합치면
- * 하나만 있으면 되는 것(고무면 초탄성, 금속이면 경화곡선)을 전부 요청하게 된다.
+ * 모자란 물성 — 이 재료에 만들 형식(`wanted`)의 것. 고르는 일은 서버가 한다: 모자란 수만 세면
+ * 카드 없는 강판이 초탄성을 요청하고(블록이 하나뿐이다), 화면은 재료 계열의 규칙을 모른다.
  */
 export function shortfall(state: SolverState | undefined): FormatState['missing'] {
-  const lists = (state?.formats ?? [])
-    .filter((one) => one.level === 'full' && !one.ready)
-    .map((one) => one.missing)
-    .filter((one) => one.length > 0)
-  return lists.reduce<FormatState['missing']>(
-    (least, one) => (least.length === 0 || one.length < least.length ? one : least),
-    []
-  )
+  return state?.formats.find((one) => one.key === state.wanted)?.missing ?? []
 }

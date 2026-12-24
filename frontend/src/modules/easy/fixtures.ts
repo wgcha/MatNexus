@@ -27,12 +27,14 @@ export function format(key: string, level: 'full' | 'basic', card: string | null
 }
 
 export function material(id: string, state: State, formats: FormatState[], catalog?: string): MaterialPurposes {
+  const full = formats.filter((one) => one.level === 'full')
+  const wanted = full.some((one) => one.ready) ? null : (full[0]?.key ?? null)
   return {
     material_id: id,
     material_code: `M-${id}`,
     material_name: `재료 ${id}`,
     catalog_material_id: catalog ?? null,
     catalog_material_name: catalog ? '문헌 재료' : null,
-    purposes: [{ key: 'drop', state, solvers: [{ key: 'dyna', label: 'LS-DYNA', state, formats }] }],
+    purposes: [{ key: 'drop', state, solvers: [{ key: 'dyna', label: 'LS-DYNA', state, formats, wanted }] }],
   }
 }

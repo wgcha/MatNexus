@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from test_bom_deck import make_card
@@ -157,6 +158,54 @@ def test_카드가_없고_시험이_있으면_만들_수_있다고_말한다(
     abaqus = purpose(row, "static")["solvers"][0]["formats"][0]
     table = next(one for one in abaqus["missing"] if one["tests"])
     assert table["tests"] == ["인장시험"] and table["has_data"]
+
+
+def wanted(row: dict[str, Any], key: str, solver: str) -> list[str]:
+    """화면과 요청서가 적는 모자란 물성."""
+    state = next(one for one in purpose(row, key)["solvers"] if one["key"] == solver)
+    fmt = next(one for one in state["formats"] if one["key"] == state["wanted"])
+    return [one["label"] for one in fmt["missing"]]
+
+
+@pytest.mark.parametrize(
+    ("family", "key", "solver", "labels"),
+    [
+        ("Metal", "static", "abaqus", ["탄성", "소성 표"]),
+        ("Metal", "static", "dyna", ["탄성", "소성 표"]),
+        ("Metal", "thermal", "ansys", ["탄성", "온도별 소성 표"]),
+        ("Polymer", "static", "abaqus", ["탄성", "소성 표"]),
+        ("Rubber", "static", "abaqus", ["초탄성"]),
+        ("Rubber", "drop", "dyna", ["초탄성", "탄성"]),
+        ("Rubber", "vibration", "abaqus", ["탄성", "점탄성"]),
+        ("Foam", "drop", "dyna", ["탄성", "폼 압축 곡선 (공칭)"]),
+        ("처음 보는 계열", "static", "abaqus", ["탄성", "소성 표"]),
+    ],
+)
+def test_카드가_없으면_재료_계열에_맞는_물성을_모자라다고_한다(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    family: str,
+    key: str,
+    solver: str,
+    labels: list[str],
+) -> None:
+    """블록 수가 적은 형식을 고르면 카드 없는 강판이 초탄성을 요청한다(2026-12-24)."""
+    material = Material(record_name="빈 재료", family=family, category="X", grade="X")
+    db.add(material)
+    db.commit()
+    assert wanted(ask(client, admin_headers, material.id)[0], key, solver) == labels
+
+
+def test_가진_것이_있으면_그것을_채우는_물성만_모자라다고_한다(
+    client: TestClient, db: Session, admin_headers: dict[str, str]
+) -> None:
+    material, _ = make_card(db)
+    row = ask(client, admin_headers, material.id)[0]
+    assert wanted(row, "drop", "dyna") == ["속도별 소성 표"]
+    assert wanted(row, "thermal", "ansys") == ["온도별 소성 표"]
+    # 맞는 카드가 있으면 만들 것이 없다.
+    assert purpose(row, "static")["solvers"][0]["wanted"] is None
 
 
 def test_확정된_카드를_먼저_고른다(

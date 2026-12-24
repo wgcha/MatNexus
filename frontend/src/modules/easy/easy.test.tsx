@@ -117,11 +117,15 @@ describe('고르기', () => {
     expect(pickFormat(solver(none))).toBeUndefined()
   })
 
-  it('모자란 것은 목적에 맞는 형식 가운데 가장 가까운 것으로 센다', () => {
-    const far = format('dyna_jc', 'full', null)
-    far.missing = [...far.missing, { label: '열물성', tests: [], has_data: false }]
-    const row = material('x', 'none', [far, format('dyna_rate', 'full', null)])
-    expect(shortfall(solver(row)).map((one) => one.label)).toEqual(['속도별 소성 표'])
+  it('모자란 것은 서버가 고른 형식의 것이다 — 수가 적은 형식으로 바꾸지 않는다', () => {
+    const plastic = format('abaqus', 'full', null)
+    plastic.missing = ['탄성', '소성 표'].map((label) => ({ label, tests: [], has_data: false }))
+    const rubber = format('abaqus_hyperelastic', 'full', null)
+    rubber.missing = [{ label: '초탄성', tests: [], has_data: false }]
+    const row = material('x', 'none', [plastic, rubber])
+    expect(shortfall(solver(row)).map((one) => one.label)).toEqual(['탄성', '소성 표'])
+    expect(requestItems([row], DROP, 'dyna')).toEqual(['탄성', '소성 표'])
+    expect(shortfall({ ...solver(row), wanted: null })).toEqual([])
   })
 
   it('받은 형식의 카드가 바뀌면 새 카드가 있다고 말한다', () => {

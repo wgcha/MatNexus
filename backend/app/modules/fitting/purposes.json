@@ -1,5 +1,10 @@
 {
-  "//": "사용목적 → 솔버 → 내보내기 형식(GET /fitting/formats 의 key). 초안(2026-12-23) — 사내 해석 관행을 확인하면 이 파일만 고친다. full = 그 목적에 맞는 카드(앞의 것을 먼저 권한다), basic = 나오기는 하지만 basic_note 만큼 모자란 카드. 화면은 이 표를 따로 들지 않는다. compare · core 는 대체 재료(GET /fitting/substitutes)가 읽는다: compare = 그 목적에서 견줄 물성(아래 properties 의 key), core = 이 가운데 하나는 견줘져야 「비슷하다」 고 한다. within = 「가깝다」 로 보는 차이(0.15 = 15 %)이고, 그 두 배를 넘으면 후보에서 뺀다.",
+  "//": "사용목적 → 솔버 → 내보내기 형식(GET /fitting/formats 의 key). 초안(2026-12-23) — 사내 해석 관행을 확인하면 이 파일만 고친다. full = 그 목적에 맞는 카드(앞의 것을 먼저 권한다), basic = 나오기는 하지만 basic_note 만큼 모자란 카드. 화면은 이 표를 따로 들지 않는다. compare · core 는 대체 재료(GET /fitting/substitutes)가 읽는다: compare = 그 목적에서 견줄 물성(아래 properties 의 key), core = 이 가운데 하나는 견줘져야 「비슷하다」 고 한다. within = 「가깝다」 로 보는 차이(0.15 = 15 %)이고, 그 두 배를 넘으면 후보에서 뺀다. first_blocks 는 카드가 없을 때 「모자란 물성」 과 요청 항목이 읽는다: 그 계열은 이 블록이 필요한 형식을 먼저 권한다. 안 적은 계열(금속 · 플라스틱)은 full 에 적은 차례를 따른다.",
+  "first_blocks": {
+    "Rubber": ["hyperelastic", "viscoelastic"],
+    "Elastomer": ["hyperelastic", "viscoelastic"],
+    "Foam": ["foam_curve", "hyperelastic", "viscoelastic"]
+  },
   "properties": {
     "mechanical.yield_strength": { "label": "항복강도", "si_unit": "Pa", "within": 0.15 },
     "mechanical.tensile_strength": { "label": "인장강도", "si_unit": "Pa", "within": 0.15 },
