@@ -224,22 +224,26 @@ proc ::MatNexus::fetch_http {url token body} {
 # https 는 Windows 10 이상에 들어 있는 curl 로 부른다. Tcl 의 tls 꾸러미가 HyperMesh 에
 # 있다고 볼 수 없다. 토큰은 명령줄(남이 볼 수 있다)이 아니라 표준 입력으로 준다.
 proc ::MatNexus::fetch_curl {url token body} {
-    set out [temp_path response.bin]
+    # 답은 파일이 아니라 파이프로 받는다. 임시 폴더 이름에 시스템 인코딩에 없는 글자가 있으면
+    # curl 이 그 파일을 못 연다. 상태 번호는 답 뒤에 세 글자로 붙는다.
     set lines [list "url = \"$url\"" "header = \"Authorization: Bearer $token\"" \
-        "output = \"$out\"" "write-out = \"%{http_code}\"" "max-time = 60" silent show-error]
+        "write-out = \"%{http_code}\"" "max-time = 60" silent show-error]
     if {$body ne ""} {
         lappend lines "header = \"Content-Type: application/json\"" \
             "data = \"[string map {\\ \\\\ \" \\\"} $body]\""
     }
-    if {[catch {exec [curl_path] -K - << [join $lines \n]} status]} {
-        note "curl: $status"
-        error "서버에 연결하지 못했습니다: $status"
+    if {[catch {
+        set pipe [open |[list [curl_path] -K -] r+b]
+        puts $pipe [encoding convertto utf-8 [join $lines \n]]
+        close $pipe write
+        set data [read $pipe]
+        close $pipe
+    } why]} {
+        catch {close $pipe}
+        note "curl: $why"
+        error "서버에 연결하지 못했습니다: $why"
     }
-    set in [open $out rb]
-    set data [read $in]
-    close $in
-    file delete $out
-    return [list $status $data]
+    return [list [string range $data end-2 end] [string range $data 0 end-3]]
 }
 
 proc ::MatNexus::curl_path {} {
