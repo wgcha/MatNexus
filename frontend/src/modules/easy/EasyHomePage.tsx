@@ -105,7 +105,7 @@ export default function EasyHomePage() {
         </Button>
       </form>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {STARTS.map((one, index) => (
           <Card key={one.title}>
             <CardHeader>
@@ -121,7 +121,7 @@ export default function EasyHomePage() {
         ))}
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <Card>
           <CardHeader>
             <CardTitle>최근 받은 카드</CardTitle>

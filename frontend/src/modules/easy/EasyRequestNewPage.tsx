@@ -150,7 +150,7 @@ export default function EasyRequestNewPage() {
       />
       <ErrorNotice error={purposes.error ?? states.error ?? labs.error} className="mb-4" />
       <form
-        className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+        className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
@@ -183,7 +183,7 @@ export default function EasyRequestNewPage() {
                 </>
               )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="easy-req-purpose">사용목적</Label>
                 <select

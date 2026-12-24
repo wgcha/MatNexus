@@ -125,7 +125,7 @@ export function DeckStep({
       <h2 className="mb-3 text-lg font-semibold">
         {purpose.label} · {label} — 재료 {rows.length}종 한 파일로
       </h2>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card>
           <CardContent>
             <Table>

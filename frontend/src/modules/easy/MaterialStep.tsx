@@ -374,7 +374,7 @@ export function MaterialStep({
           onChange={(event) => setText(event.target.value)}
         />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <Finder {...pick} />
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">

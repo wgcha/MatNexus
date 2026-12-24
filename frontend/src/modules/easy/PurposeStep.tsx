@@ -114,7 +114,7 @@ export function PurposeStep({
   return (
     <>
       <h2 className="mb-3 font-medium">어떤 해석에 쓰나요?</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {purposes.map((one) => (
           <button key={one.key} type="button" className="group text-left" onClick={() => pick(one.key)}>
             <Card className="group-hover:ring-foreground/40 h-full">

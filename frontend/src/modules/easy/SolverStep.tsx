@@ -23,7 +23,7 @@ export function SolverStep({
   return (
     <>
       <h2 className="mb-3 font-medium">어느 솔버로 푸나요?</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {purpose.solvers.map((one) => (
           <button
             key={one.key}
