@@ -2259,6 +2259,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/card-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Card Updates
+         * @description 모델에 넣은 카드마다 최신인지. 보낸 차례대로 준다.
+         *
+         *     POST 인 까닭은 목록을 몸에 싣기 때문이다 — 아무것도 저장하지 않는다. 모르는 번호가 섞여도
+         *     거절하지 않는다: 하나 때문에 나머지 재료의 답을 못 받으면 안 된다.
+         */
+        post: operations["card_updates_api_fitting_card_updates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/cards": {
         parameters: {
             query?: never;
@@ -11584,6 +11607,39 @@ export interface components {
              * @default 1
              */
             si_unit: string;
+        };
+        /** CardUpdateOut */
+        CardUpdateOut: {
+            /** Alert */
+            alert: boolean;
+            /** Card Code */
+            card_code: string;
+            /** Changes */
+            changes: string[];
+            /** Format */
+            format: string;
+            /** Latest Code */
+            latest_code: string | null;
+            /** Material Name */
+            material_name: string | null;
+            /** Message */
+            message: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "current" | "same" | "newer" | "stopped" | "unknown";
+        };
+        /** CardUpdatesIn */
+        CardUpdatesIn: {
+            /** Items */
+            items: components["schemas"]["UsedCardIn"][];
+            /**
+             * Units
+             * @description 바뀐 값을 적을 단위계.
+             * @default mm_n_tonne
+             */
+            units: string;
         };
         /**
          * CardValueOut
@@ -25064,6 +25120,13 @@ export interface components {
             /** Writes */
             writes: number;
         };
+        /** UsedCardIn */
+        UsedCardIn: {
+            /** Card Code */
+            card_code: string;
+            /** Format */
+            format: string;
+        };
         /** UserOut */
         UserOut: {
             /** Display Name */
@@ -29296,6 +29359,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_updates_api_fitting_card_updates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardUpdatesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardUpdateOut"][];
+                };
             };
             /** @description Validation Error */
             422: {

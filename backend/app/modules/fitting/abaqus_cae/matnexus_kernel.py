@@ -12,7 +12,10 @@ SCRATCH = "MatNexus_import"
 
 
 def register(database, path, model_name, name):
-    """`path` 의 재료 하나를 `model_name` 모델에 `name` 으로. 확인이 끝나기 전에는 그 모델을 안 건드린다."""
+    """`path` 의 재료 하나를 `model_name` 모델에 `name` 으로. 확인이 끝나기 전에는 그 모델을 안 건드린다.
+
+    어느 카드인지 재료의 설명에 남았으면 True. 안 남아도 값은 맞으므로 등록은 그대로 둔다.
+    """
     if model_name not in database.models.keys():
         raise core.Problem(u"모델이 없습니다: %s" % core.plain(model_name))
     model = database.models[model_name]
@@ -54,9 +57,21 @@ def register(database, path, model_name, name):
                 u"모델에 복사한 재료가 받은 파일과 다릅니다: %s. 등록하지 않았습니다."
                 % u", ".join(wrong)
             )
+        return describe(model.materials[name], text)
     finally:
         if scratch in database.models.keys():
             del database.models[scratch]
+
+
+def describe(material, text):
+    """재료 앞의 주석 한 줄이 설명이 됐는지 보고, 아니면 적는다. 나중에 최신 카드와 견줄 손잡이다."""
+    if core.origin(getattr(material, "description", "")):
+        return True
+    try:
+        material.setValues(description=str(text.split("\n")[0].lstrip("* ")))
+        return core.origin(material.description) is not None
+    except Exception:
+        return False
 
 
 def shown():
@@ -73,12 +88,12 @@ def run(folder):
 
     예외를 GUI 로 그대로 던지지 않는다 - 한글이 든 예외가 두 프로세스 사이에서 깨진다.
     """
-    result = {"error": None}
+    result = {"error": None, "marked": False}
     view, before = shown()
     try:
         with open(os.path.join(folder, "request.json"), "rb") as handle:
             asked = json.loads(handle.read().decode("utf-8"))
-        register(
+        result["marked"] = register(
             mdb,
             os.path.join(folder, "material.inp"),
             core.native(asked["model"]),

@@ -20,6 +20,7 @@ proc ::MatNexus::launch {} {
         wm deiconify $w
         raise $w
         refresh_solver
+        run recheck
         return
     }
     build
@@ -41,7 +42,8 @@ proc ::MatNexus::build {} {
     ttk::entry $top.query -textvariable ::MatNexus::ui(query)
     ttk::button $top.find -text "찾기" -command {::MatNexus::run find}
     ttk::button $top.settings -text "설정" -command ::MatNexus::settings
-    pack $top.settings $top.find -side right -padx {6 0}
+    ttk::button $top.check -text "모델 재료 확인" -command {::MatNexus::run check}
+    pack $top.settings $top.check $top.find -side right -padx {6 0}
     pack $top.query -side left -fill x -expand 1
     bind $top.query <Return> {::MatNexus::run find}
 
@@ -165,6 +167,7 @@ proc ::MatNexus::do_connect {} {
     set ui(purpose) [dict get $purposes [expr {[dict exists $purposes $kept] ? $kept : ""}]]
     refresh_solver
     do_find
+    do_recheck
 }
 
 # 표에서 사람이 고른 이름의 key.
@@ -321,6 +324,60 @@ proc ::MatNexus::do_add {} {
     set ui(status) "등록하는 중..."
     update idletasks
     set ui(status) [register $row [chosen] [key_of $solvers $ui(solver)] [key_of $unit_systems $ui(units)]]
+}
+
+# ── 모델 재료 확인 ──────────────────────────────────────────────────────────────
+
+proc ::MatNexus::do_check {} {
+    variable solvers
+    if {[llength $solvers] == 0} do_connect
+    show_check [look]
+}
+
+# 창을 열 때마다 조용히 본다. 못 봐도 찾기와 등록은 막지 않는다 - 단추에 수가 안 붙을 뿐이다.
+proc ::MatNexus::do_recheck {} {
+    if {[catch look why]} {note "check: $why"}
+}
+
+# 견주고, 볼 것이 몇인지 단추에 적는다.
+proc ::MatNexus::look {} {
+    variable ui
+    variable w
+    variable unit_systems
+    $w.top.check configure -text "모델 재료 확인"
+    set found [check [key_of $unit_systems $ui(units)]]
+    set count [alerts $found]
+    if {$count} {$w.top.check configure -text "모델 재료 확인 ($count)"}
+    return $found
+}
+
+proc ::MatNexus::show_check {found} {
+    variable w
+    set d $w.check
+    if {![winfo exists $d]} {
+        toplevel $d
+        wm title $d "모델 재료 확인"
+        wm geometry $d 640x420
+        wm transient $d $w
+        set f [ttk::frame $d.f -padding 10]
+        text $f.text -wrap word -state disabled -font TkDefaultFont -yscrollcommand [list $f.bar set]
+        ttk::scrollbar $f.bar -command [list $f.text yview]
+        ttk::label $f.hint -foreground #6a6a6a -wraplength 460 -justify left \
+            -text "카드 번호로 견줍니다. 등록한 뒤 모델에서 직접 고친 값은 보지 않습니다."
+        ttk::button $f.again -text "새로고침" -command {::MatNexus::run check}
+        grid $f.text -row 0 -column 0 -columnspan 2 -sticky nsew
+        grid $f.bar -row 0 -column 2 -sticky ns
+        grid $f.hint -row 1 -column 0 -sticky w -pady {8 0}
+        grid $f.again -row 1 -column 1 -columnspan 2 -sticky e -pady {8 0}
+        grid rowconfigure $f 0 -weight 1
+        grid columnconfigure $f 0 -weight 1
+        pack $f -fill both -expand 1
+    }
+    $d.f.text configure -state normal
+    $d.f.text delete 1.0 end
+    $d.f.text insert end [check_text $found]
+    $d.f.text configure -state disabled
+    raise $d
 }
 
 # ── 설정 ────────────────────────────────────────────────────────────────────────

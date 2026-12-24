@@ -6,6 +6,9 @@ namespace eval ::hm {
     variable names {}
     variable calls {}
     variable broken 0
+    variable marked {}
+    variable meta {}
+    variable forget 0
 }
 proc hm_info {args} {return mock}
 proc hm_framework {what} {return $::hm::profile}
@@ -25,6 +28,18 @@ proc *feinputwithdata2 {reader path args} {
     if {$::hm::broken} return
     foreach {all id} [regexp -all -inline -line {^(?:MAT\d\*\s+|/MAT/\w+/)(\d+)} $data] {lappend ::hm::mats $id}
     foreach {all id} [regexp -all -inline -line {^(?:TABLES1\*|/FUNCT/)(\d+)} $data] {lappend ::hm::curves $id}
+}
+proc *createmark {type mark args} {set ::hm::marked $args}
+proc *clearmark {type mark} {set ::hm::marked {}}
+proc *metadatamarkstring {type mark name value} {
+    if {$::hm::forget} return
+    foreach id $::hm::marked {dict set ::hm::meta $id $name $value}
+}
+proc hm_getvalue {type id what} {
+    set id [string range $id 3 end]
+    lassign [split $what =] kind name
+    if {$kind eq "metadata_value"} {return [dict get $::hm::meta $id $name]}
+    return [expr {[dict exists $::hm::names $id] ? [dict get $::hm::names $id] : ""}]
 }
 proc *setvalue {type id name} {
     dict set ::hm::names [string range $id 3 end] [string range $name 5 end]

@@ -30,6 +30,13 @@ WHERE = {
 FORMULAS = ("NEO HOOKE", "MOONEY-RIVLIN", "YEOH", "OGDEN", "POLYNOMIAL")
 
 
+class Material(SimpleNamespace):
+    description = ""
+
+    def setValues(self, description: str) -> None:
+        self.description = description
+
+
 class Model:
     def __init__(self, zero: float | None = None) -> None:
         self.materials: dict[str, Any] = {}
@@ -46,6 +53,8 @@ class Mdb:
         self.models: dict[str, Any] = {"Model-1": Model()}
         self.drop: set[str] = set()
         self.read: str = ""
+        #: 재료 앞의 주석을 설명으로 옮기나(Abaqus/CAE User's Guide 가 그렇다고 한다).
+        self.describes = True
 
     def ModelFromInputFile(self, name: str, inputFileName: str) -> Any:
         self.read = Path(inputFileName).read_bytes().decode("ascii")
@@ -63,7 +72,9 @@ class Mdb:
                     tuple(float(one or 0) for one in line.rstrip(",").split(","))
                 )
         assert parts[0][0] == "MATERIAL"
-        made = SimpleNamespace()
+        made = Material()
+        if self.describes:
+            made.description = self.read.splitlines()[0].lstrip("* ")
         for head, given, rows in parts[1:]:
             if head in self.drop:
                 continue

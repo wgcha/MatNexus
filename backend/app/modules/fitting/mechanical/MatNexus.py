@@ -28,6 +28,8 @@ except ImportError:
 SERVER = u""
 
 TITLE = u"MatNexus"
+#: 받은 파일의 머리 주석 「카드 C-000038 · <id>」. 가운데 글자는 저장하다 바뀔 수 있어 안 본다.
+CARD = re.compile(r"(C-\d+)[^0-9A-Za-z]{1,5}[0-9a-f]{8}-[0-9a-f]{4}-")
 #: 이 이름으로 시작하는 Commands 만 플러그인의 것으로 본다.
 PREFIX = u"MatNexus "
 
@@ -205,6 +207,50 @@ def choices(row, solver, purpose):
     return out
 
 
+# ── 모델에 넣은 카드 다시 보기 ──────────────────────────────────────────────────
+
+
+def check(server, used, units):
+    """`used` 는 `[(모델의 자리, 카드 번호, 형식), ...]`. 서버의 최신 카드와 견준 답에 `where` 를 붙여,
+    볼 것이 있는 재료부터 준다. 무엇이 다른지 적는 글은 서버가 만든다."""
+    places, order = {}, []
+    for where, code, key in used:
+        if (code, key) not in places:
+            places[(code, key)] = []
+            order.append((code, key))
+        places[(code, key)].append(where)
+    if not order:
+        return []
+    items = [{"card_code": code, "format": key} for code, key in order]
+    found = server.read("/fitting/card-updates", {"items": items, "units": units})
+    for one in found:
+        one["where"] = places[(one["card_code"], one["format"])]
+    return sorted(found, key=lambda one: not one["alert"])
+
+
+def alerts(found):
+    return len([one for one in found if one["alert"]])
+
+
+def check_lines(found, place):
+    """견준 결과를 사람이 읽을 줄들로. `place` 는 자리를 부르는 말."""
+    if not found:
+        return [u"이 모델에는 플러그인으로 등록한 MatNexus 재료가 없습니다."]
+    lines = [u"재료 %d종 모두 바꿀 것이 없습니다." % len(found)]
+    if alerts(found):
+        lines = [u"재료 %d종 중 %d종을 확인하세요." % (len(found), alerts(found))]
+    for one in found:
+        head = u"[확인] " if one["alert"] else u""
+        lines += [u"", u"%s%s · %s" % (head, one["material_name"] or u"?", one["card_code"])]
+        lines.append(u"  %s: %s" % (place, u", ".join(one["where"])))
+        lines.append(u"  " + one["message"])
+        lines += [u"    " + change for change in one["changes"]]
+    return lines
+
+
+HINT = u"카드 번호로 견줍니다. 등록한 뒤 모델에서 직접 고친 값은 보지 않습니다."
+
+
 # ── 받은 파일을 Commands 에 들어갈 꼴로 ─────────────────────────────────────────
 
 
@@ -328,6 +374,21 @@ class Mechanical(object):
 
     def snippets(self, body):
         return [item for item in body.Children or [] if kind(item) == "CommandSnippet"]
+
+    def registered(self):
+        """플러그인이 넣어 지금 쓰이는 재료들: `[(바디 이름, 카드 번호, 형식), ...]`."""
+        out = []
+        for body in self.bodies():
+            for snippet in self.snippets(body):
+                if snippet.Suppressed or not snippet.Name.startswith(PREFIX):
+                    continue
+                card = CARD.search(snippet.Input)
+                key = re.search(r"\[(\w+)\]\s*$", snippet.Name)
+                if card and key:
+                    out.append((body.Name, card.group(1), key.group(1)))
+                else:
+                    note(u"no card in %s / %s" % (body.Name, snippet.Name))
+        return out
 
     def solver(self):
         """모델의 솔버. 섞여 있거나 이름을 모르면 None 이고, 그때는 사람이 고른다."""
@@ -537,15 +598,17 @@ def build_window(host, server):
 
         def lay_out(self):
             page = grid([100], [0, 0, 45, 0, 0, 55, 0])
-            top = grid([100, 0, 0], [0])
+            top = grid([100, 0, 0, 0], [0])
             self.query = forms.TextBox()
             self.query.Dock = forms.DockStyle.Fill
             self.query.KeyDown += self.on_key
             self.find = button(u"찾기")
             self.find.Click += lambda *_: self.run(self.do_find)
+            self.check = button(u"모델 재료 확인")
+            self.check.Click += lambda *_: self.run(self.do_check)
             setup = button(u"설정")
             setup.Click += lambda *_: self.settings()
-            for at, item in enumerate([self.query, self.find, setup]):
+            for at, item in enumerate([self.query, self.find, self.check, setup]):
                 top.Controls.Add(item, at, 0)
 
             pick = grid([0, 25, 0, 33, 0, 42], [0])
@@ -688,6 +751,55 @@ def build_window(host, server):
             self.solver.Enabled = now is None
             self.fix_units()
             self.do_find()
+            try:
+                self.look()
+            except Exception as error:
+                # 못 봐도 찾기와 등록은 막지 않는다 - 단추에 수가 안 붙을 뿐이다.
+                note(u"check: %s" % said(error))
+
+        def look(self):
+            """모델의 재료를 최신 카드와 견주고, 볼 것이 몇인지 단추에 적는다."""
+            self.check.Text = u"모델 재료 확인"
+            found = check(server, host.registered(), self.chosen(self.units, self.systems)["key"])
+            if alerts(found):
+                self.check.Text += u" (%d)" % alerts(found)
+            return found
+
+        def do_check(self):
+            if not self.systems:
+                self.connect()
+            found = self.look()
+            form = forms.Form()
+            form.Text = u"모델 재료 확인"
+            form.ClientSize = Size(640, 420)
+            form.StartPosition = forms.FormStartPosition.CenterParent
+            form.MinimizeBox = form.MaximizeBox = False
+            form.Padding = forms.Padding(8)
+            page = grid([100, 0], [100, 0])
+            text = forms.TextBox()
+            text.Multiline = text.ReadOnly = True
+            text.ScrollBars = forms.ScrollBars.Vertical
+            text.Dock = forms.DockStyle.Fill
+
+            def fill(found):
+                text.Text = u"\r\n".join(check_lines(found, u"바디"))
+                text.Select(0, 0)
+
+            def again(*_):
+                try:
+                    fill(self.look())
+                except Exception as error:
+                    text.Text = said(error)
+
+            refresh = button(u"새로고침")
+            refresh.Click += again
+            page.Controls.Add(text, 0, 0)
+            page.SetColumnSpan(text, 2)
+            page.Controls.Add(label(HINT), 0, 1)
+            page.Controls.Add(refresh, 1, 1)
+            form.Controls.Add(page)
+            fill(found)
+            form.ShowDialog(self)
 
         def fix_units(self):
             """단위계는 모델이 정한다. 읽지 못했을 때만 사람이 고른다."""

@@ -45,7 +45,10 @@ def work_folder():
 
 
 def register(text, model, name, about):
-    """받은 글을 커널에 넘긴다. 커널이 못 넣었으면 그 까닭을 `Problem` 으로."""
+    """받은 글을 커널에 넘긴다. 커널이 못 넣었으면 그 까닭을 `Problem` 으로.
+
+    카드 번호가 재료의 설명에 남았는지를 돌려준다.
+    """
     if not core.NAME.match(name):
         raise core.Problem(
             u"재료 이름은 영문자로 시작하고 영문자 · 숫자 · _ · - 만 쓸 수 있습니다(80자까지)."
@@ -67,7 +70,20 @@ def register(text, model, name, about):
         core.note(u"view: %s" % result["view"])
     if result["error"]:
         raise core.Problem(result["error"])
-    core.note(u"registered %s -> %s" % (name, model))
+    core.note(u"registered %s -> %s, marked %s" % (name, model, result["marked"]))
+    return result["marked"]
+
+
+def registered():
+    """열린 모델들에서 플러그인이 넣은 재료: `[(모델 / 재료, 카드 번호, 형식), ...]`."""
+    out = []
+    for model in mdb.models.keys():
+        materials = mdb.models[model].materials
+        for name in materials.keys():
+            found = core.origin(getattr(materials[name], "description", ""))
+            if found:
+                out.append((u"%s / %s" % (core.plain(model), core.plain(name)),) + found)
+    return out
 
 
 def report(config):
@@ -124,12 +140,54 @@ class Settings(AFXDialog):
         return 1
 
 
+class Check(AFXDialog):
+    """모델에 넣은 재료를 최신 카드와 견준 결과."""
+
+    ID_AGAIN = AFXDialog.ID_LAST
+
+    def __init__(self, owner):
+        AFXDialog.__init__(
+            self,
+            owner,
+            say(u"모델 재료 확인"),
+            self.DISMISS,
+            DIALOG_ACTIONS_SEPARATOR | DECOR_RESIZE,
+        )
+        self.owner = owner
+        page = FXVerticalFrame(self, FILL)
+        self.lines = owner.framed_list(page, 18, 0)
+        FXLabel(page, say(core.HINT))
+        FXButton(page, say(u"새로고침"), None, self, self.ID_AGAIN)
+        FXMAPFUNC(self, SEL_COMMAND, self.ID_AGAIN, Check.on_again)
+
+    def fill(self, lines):
+        self.lines.clearItems()
+        for line in lines:
+            self.lines.appendItem(say(line or u" "))
+
+    def on_again(self, sender, sel, ptr):
+        try:
+            self.fill(core.check_lines(self.owner.look(), u"모델 / 재료"))
+        except Exception as error:
+            core.note(u"check: %s" % core.said(error))
+            self.fill([core.said(error)])
+        return 1
+
+
 class Window(AFXDataDialog):
     """창 하나: 찾기 -> 재료 고르기 -> 받을 파일 확인 -> 등록. 떠 있어도 Abaqus/CAE 를 막지 않는다."""
 
-    (ID_FIND, ID_SETUP, ID_PURPOSE, ID_UNITS, ID_ROW, ID_FORMAT, ID_FILE, ID_ADD) = range(
-        AFXDataDialog.ID_LAST, AFXDataDialog.ID_LAST + 8
-    )
+    (
+        ID_FIND,
+        ID_SETUP,
+        ID_PURPOSE,
+        ID_UNITS,
+        ID_ROW,
+        ID_FORMAT,
+        ID_FILE,
+        ID_ADD,
+        ID_CHECK,
+    ) = range(AFXDataDialog.ID_LAST, AFXDataDialog.ID_LAST + 9)
 
     def __init__(self, form):
         AFXDataDialog.__init__(
@@ -141,11 +199,13 @@ class Window(AFXDataDialog):
         self.rows, self.shown_rows, self.offered, self.models = [], [], [], []
         self.text = u""
         self.setup = None
+        self.checked = None
 
         page = FXVerticalFrame(self, FILL)
         top = FXHorizontalFrame(page, FILL_X)
         self.query = AFXTextField(top, 50, say(u"재료 · 제품"), self, self.ID_FIND, TYPED)
         FXButton(top, say(u"찾기"), None, self, self.ID_FIND)
+        self.check = FXButton(top, say(u"모델 재료 확인"), None, self, self.ID_CHECK)
         FXButton(top, say(u"설정"), None, self, self.ID_SETUP)
         pick = FXHorizontalFrame(page, FILL_X)
         self.purpose = AFXComboBox(pick, 18, 8, say(u"사용목적"), self, self.ID_PURPOSE)
@@ -170,6 +230,7 @@ class Window(AFXDataDialog):
             (self.ID_ROW, Window.on_row),
             (self.ID_FORMAT, Window.on_format),
             (self.ID_ADD, Window.on_add),
+            (self.ID_CHECK, Window.on_check),
         ):
             FXMAPFUNC(self, SEL_COMMAND, message, method)
 
@@ -259,6 +320,29 @@ class Window(AFXDataDialog):
         self.fill(self.units, [one["label"] for one in systems], keys.index(wanted))
         self.systems = systems
         self.find()
+        try:
+            self.look()
+        except Exception as error:
+            # 못 봐도 찾기와 등록은 막지 않는다 - 단추에 수가 안 붙을 뿐이다.
+            core.note(u"check: %s" % core.said(error))
+
+    def look(self):
+        """모델의 재료를 최신 카드와 견주고, 볼 것이 몇인지 단추에 적는다."""
+        self.check.setText(say(u"모델 재료 확인"))
+        units = self.chosen(self.units, self.systems)["key"]
+        found = core.check(self.server, registered(), units)
+        if core.alerts(found):
+            self.check.setText(say(u"모델 재료 확인 (%d)" % core.alerts(found)))
+        return found
+
+    def do_check(self):
+        if not self.systems:
+            self.connect()
+        lines = core.check_lines(self.look(), u"모델 / 재료")
+        self.checked = Check(self)
+        self.checked.create()
+        self.checked.fill(lines)
+        self.checked.showModal(self)
 
     def fill_models(self):
         """지금 열린 모델들. 사람이 고른 것, 없으면 화면에 떠 있는 것을 고른 채로 둔다."""
@@ -340,14 +424,12 @@ class Window(AFXDataDialog):
             return
         self.tell(u"등록하는 중...")
         name = core.plain(self.name.getText()).strip()
-        about = u"MatNexus %s, card %s, format %s, units %s" % (
-            row["material_code"],
-            found["card_code"],
-            found["key"],
-            self.chosen(self.units, self.systems)["key"],
-        )
-        register(self.text, model, name, about.encode("ascii", "replace").decode("ascii"))
-        self.tell(u"등록했습니다: %s 모델의 Materials › %s" % (model, name))
+        about = core.about(row, found, self.chosen(self.units, self.systems)["key"])
+        marked = register(self.text, model, name, about)
+        done = u"등록했습니다: %s 모델의 Materials › %s" % (model, name)
+        if not marked:
+            done += u" (카드 번호를 남기지 못해 「모델 재료 확인」 에는 안 나옵니다)"
+        self.tell(done)
 
     # ── 누른 것 ──
 
@@ -384,6 +466,10 @@ class Window(AFXDataDialog):
 
     def on_add(self, sender, sel, ptr):
         self.run(self.do_add)
+        return 1
+
+    def on_check(self, sender, sel, ptr):
+        self.run(self.do_check)
         return 1
 
 
