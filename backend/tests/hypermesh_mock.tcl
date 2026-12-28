@@ -1,4 +1,23 @@
 # HyperMesh 흉내 - 플러그인이 부르는 명령만. 가져오기는 파일에서 재료 · 곡선 번호를 읽는다.
+
+# HyperMesh 의 Tcl 은 8.5.9 다. 시험은 8.6 에서 돌므로, 8.6 에서 생긴 명령을 플러그인
+# 이름공간에서만 막는다(8.6 의 http 꾸러미는 그것들을 쓴다).
+namespace eval ::MatNexus {
+    foreach name {try lmap throw tailcall coroutine yield yieldto zlib} {
+        proc $name args "error {invalid command name \"$name\" (Tcl 8.5)}"
+    }
+    proc close {channel} {::close $channel}
+    proc string {what args} {
+        if {$what eq "cat"} {error "unknown subcommand \"cat\" (Tcl 8.5)"}
+        return [uplevel 1 [list ::string $what {*}$args]]
+    }
+    proc dict {what args} {
+        if {$what eq "map"} {error "unknown subcommand \"map\" (Tcl 8.5)"}
+        return [uplevel 1 [list ::dict $what {*}$args]]
+    }
+    unset name
+}
+
 namespace eval ::hm {
     variable profile {OptiStruct {}}
     variable mats {}

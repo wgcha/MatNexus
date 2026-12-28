@@ -2,6 +2,9 @@
 #
 # 카드 형식을 여기서 만들지 않는다. 서버가 내보낸 파일(웹에서 받는 것과 같은 것)을 받아
 # HyperMesh 의 가져오기 명령으로 읽힌다. 값이 달라질 자리를 두지 않으려는 것이다.
+#
+# HyperMesh 의 Tcl 은 8.5 다(2026.1 에서 8.5.9). 8.6 에서 생긴 try · lmap · string cat ·
+# `close 채널 write` 를 쓰면 확장을 불러오는 데서 멈춘다.
 
 namespace eval ::MatNexus {
     variable config [dict create server "" token "" units "" purpose ""]
@@ -45,7 +48,9 @@ proc ::MatNexus::config_path {} {
 proc ::MatNexus::read_text {path} {
     set in [open $path r]
     fconfigure $in -encoding utf-8
-    try {return [read $in]} finally {close $in}
+    set text [read $in]
+    close $in
+    return $text
 }
 
 proc ::MatNexus::load_config {} {
@@ -211,14 +216,11 @@ proc ::MatNexus::fetch_http {url token body} {
         note "http: $request"
         error "서버에 연결하지 못했습니다: $request"
     }
-    try {
-        if {[::http::status $request] ne "ok"} {
-            error "서버가 답하지 않습니다([::http::status $request])."
-        }
-        return [list [::http::ncode $request] [::http::data $request]]
-    } finally {
-        ::http::cleanup $request
-    }
+    set state [::http::status $request]
+    set answer [list [::http::ncode $request] [::http::data $request]]
+    ::http::cleanup $request
+    if {$state ne "ok"} {error "서버가 답하지 않습니다($state)."}
+    return $answer
 }
 
 # https 는 Windows 10 이상에 들어 있는 curl 로 부른다. Tcl 의 tls 꾸러미가 HyperMesh 에
@@ -287,7 +289,8 @@ proc ::MatNexus::search {text} {
         }
     }
     if {[llength $ids] == 0} {return {}}
-    set quoted [lmap id $ids {string cat \" $id \"}]
+    set quoted {}
+    foreach id $ids {lappend quoted "\"$id\""}
     return [post /fitting/purpose-readiness "{\"material_ids\":\[[join $quoted ,]\]}"]
 }
 
@@ -388,7 +391,8 @@ proc ::MatNexus::import_deck {data solver format mid} {
         *createstringarray [llength $options] {*}$options
         *feinputwithdata2 $reader $path 0 0 0 0 0 1 [llength $options] 1 0
     } why]
-    set made [lmap id [entity_ids mats] {expr {$id in $before ? [continue] : $id}}]
+    set made {}
+    foreach id [entity_ids mats] {if {$id ni $before} {lappend made $id}}
     note "import $reader $path mid=$mid -> [expr {$failed ? "error: $why" : "ok"}], new mats: $made"
     if {[llength $made] == 0} {
         error "HyperMesh 가 이 파일에서 재료를 만들지 못했습니다[expr {$failed ? " ($why)" : ""}].\n파일 > 가져오기로 직접 읽어 보세요:\n$path"
