@@ -34,5 +34,6 @@
 
 - 새 API 하나: `GET /fitting/plugins/hypermesh`. 마이그레이션은 없다.
 - 형식을 고치면 플러그인을 다시 깔지 않아도 반영된다.
-- Radioss 리더 이름과 옵션은 문서로 확인하지 못했다. 틀리면 `readers.tcl` 한 줄을 고친다.
+- Radioss 리더 이름은 사내에서 통했고(이슈 9), 엔진 파일은 `~D01_OPTION 0` 으로 읽지 않는다. 틀리면 `readers.tcl`
+  한 줄을 고친다.
 - OptiStruct 파일에는 재료 이름 칸이 없어 가져온 뒤 이름만 붙인다.

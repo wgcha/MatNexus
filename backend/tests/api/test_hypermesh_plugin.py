@@ -299,6 +299,8 @@ def test_읽는_법이_적힌_솔버는_전부_있는_솔버다() -> None:
     from app.modules.fitting import purposes
 
     text = (HYPERMESH_DIR / "readers.tcl").read_text(encoding="utf-8")
+    # 엔진 파일을 읽지 않는다(2026-12-28 요청). 끝의 빈칸이 없으면 HyperMesh 가 못 알아본다.
+    assert '"~D01_OPTION 0 "' in text
     named = {line.split()[1] for line in text.splitlines() if line.startswith("set ")}
     assert named == {"optistruct", "openradioss"}
     assert named <= {solver.key for one in purposes.load() for solver in one.solvers}
