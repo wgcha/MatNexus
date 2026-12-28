@@ -716,47 +716,50 @@ def combine(rendered: list[str]) -> str:
     return "*KEYWORD\n" + "\n$\n".join(bodies) + "\n*END\n"
 
 
-def _radioss_body(lines: list[str], first: bool) -> list[str]:
-    """Radioss 재료 하나의 줄 — 끝 `/END` 는 떼고, 둘째부터는 머리와 `/UNIT/1` 도 뗀다.
+def _radioss_body(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Radioss 재료 하나의 줄 → (`/BEGIN` 묶음, `/UNIT/1` 묶음, 본문). 머리와 `/END` 는 뗀다.
 
     **`/END` 는 파일 끝에 하나만.** Starter 는 첫 `/END` 에서 읽기를 멈춘다 — 재료마다
     남겨 두면 첫 재료 뒤는 통째로 안 읽힌다(2026-09-28, OpenRadioss 로 확인: 둘째 재료를
-    가리키는 부품이 「MATERIAL ID DOES NOT EXIST」). `/UNIT/1` 은 한 파일이 한 계라 첫
-    재료의 것 하나면 되고, 같은 번호를 둘 두면 번호가 겹친다.
+    가리키는 부품이 「MATERIAL ID DOES NOT EXIST」).
     """
     if lines and lines[-1] == "/END":
         lines = lines[:-1]
-    if first:
-        return lines
-    out: list[str] = []
+    begin, lines = export.split_radioss_begin(lines)
+    unit: list[str] = []
+    body: list[str] = []
     skip = 0
     for line in lines:
         if skip:
             skip -= 1
+            unit.append(line)
+        elif line == "#RADIOSS STARTER":
             continue
-        if line == "#RADIOSS STARTER":
-            continue
-        if line.startswith("/UNIT/"):
+        elif line.startswith("/UNIT/"):
             # 번호 줄 · 이름 · 머리 주석 · 코드 줄 — 넷이 한 블록이다(`_unit_block`).
             skip = 3
-            continue
-        out.append(line)
-    return out
+            unit.append(line)
+        else:
+            body.append(line)
+    return begin, unit, body
 
 
 def combine_family(rendered: list[str], family: str) -> str:
     """재료별 덱을 **그 솔버의 규약으로** 한 파일로.
 
-    LS-DYNA 는 `*KEYWORD`/`*END` 를 한 번만, Radioss 는 머리·`/UNIT`·`/END` 를 한 번만,
+    LS-DYNA 는 `*KEYWORD`/`*END` 를 한 번만, Radioss 는 머리·`/BEGIN`·`/END` 를 한 번만,
     Abaqus·ANSYS·Nastran 은 재료 묶음이 이어 서면 그대로 성립한다. 모르는 솔버도 잇는다.
     """
     if family == "dyna":
         return combine(rendered)
     if family == "openradioss":
-        lines: list[str] = []
-        for index, text in enumerate(rendered):
-            lines.extend(_radioss_body(text.rstrip("\n").split("\n"), first=index == 0))
-        return "\n".join([*lines, "/END"]) + "\n"
+        # 한 파일은 한 계라 `/BEGIN` 은 어느 재료의 것이든 하나면 된다. `/UNIT/1` 은 그것을
+        # 쓰는 사용자 정의가 섞였을 때만 있다 — 재료 줄이 가리키므로 하나를 남긴다.
+        parts = [_radioss_body(text.rstrip("\n").split("\n")) for text in rendered]
+        begin = next((one for one, _, _ in parts if one), [])
+        unit = next((one for _, one, _ in parts if one), [])
+        lines = [line for _, _, body in parts for line in body]
+        return "\n".join(["#RADIOSS STARTER", *begin, *unit, *lines, "/END"]) + "\n"
     return "\n".join(text.rstrip("\n") for text in rendered) + "\n"
 
 

@@ -508,7 +508,7 @@ class TestRadioss:
 
     def test_LAW1(self) -> None:
         lines = mm("openradioss_elastic", elastic=STEEL).splitlines()
-        assert "/MAT/LAW1/101/1" in lines
+        assert "/MAT/LAW1/101" in lines
         assert cols(after(lines, "E"), 20, 20) == [
             "2.100000000E+05",
             "3.000000000E-01",

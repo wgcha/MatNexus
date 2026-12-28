@@ -206,6 +206,8 @@ def test_Radioss_는_런_이름이_맞고_끝이_하나() -> None:
     engine = made.files[f"{verify.RADIOSS_RUN}_0001.rad"].decode()
     assert f"/BEGIN\n{verify.RADIOSS_RUN}\n" in starter
     assert f"/RUN/{verify.RADIOSS_RUN}/1" in engine
+    # 카드의 `/BEGIN` 이 남으면 런 이름이 둘이 된다.
+    assert starter.count("\n/BEGIN\n") == 1
     assert starter.count("\n/END") == 1 and starter.rstrip().endswith("/END")
     assert "/MAT/LAW42/1" in starter and "#RADIOSS STARTER" in starter.split("\n")[0]
 
