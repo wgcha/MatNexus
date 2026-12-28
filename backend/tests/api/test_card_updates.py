@@ -254,6 +254,8 @@ def test_Abaqus_는_재료의_설명으로_견준다(
     _, card = make_card(db)
     mdb, _, plugin = unpacked
     mdb.describes = describes
+    # CI 는 영문 Windows 라 「→」 를 못 보인다. 다 보이는 PC 부터 본다.
+    plugin.core.CODEC = "utf-8"
     pick(window, "abaqus")
     press(window, window.ID_ADD)
     assert "could not be kept" not in window.status.text
