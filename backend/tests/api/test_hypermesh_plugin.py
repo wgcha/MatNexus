@@ -183,7 +183,14 @@ close $f
         params={"format": key, "units": "mm_n_tonne", "mid": 9},
         headers=admin_headers,
     )
-    assert (tmp_path / "got.bin").read_bytes() == web.content
+    got = (tmp_path / "got.bin").read_bytes()
+    if solver == "openradioss":
+        # HyperMesh 가 버전을 읽는 머리만 더해진다. 단위가 파일의 /UNIT/1 과 같아 환산이 없다.
+        units = b"                  Mg                  mm                   s\n"
+        begin = b"/BEGIN\nmatnexus\n      2026         0\n" + units + units
+        assert units in web.content and got.count(begin) == 1
+        got = got.replace(begin, b"")
+    assert got == web.content
 
 
 @needs_tcl
