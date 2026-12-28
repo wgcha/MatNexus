@@ -72,6 +72,7 @@ def _make(
         "/api/fitting/test-data/card",
         json={
             "material_id": material,
+            "purpose": "static",
             "test_type_key": "tensile",
             "orientation": "MD",
             "temperature_k": None,

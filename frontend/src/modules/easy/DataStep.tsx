@@ -69,11 +69,12 @@ function defaultChoice(data: TestData): Choice | null {
   return at < 0 ? null : choose(data, at, data.default.branch, data.default.bundle)
 }
 
-function pickOf(data: TestData, choice: Choice, materialId: string): TestDataPick {
+function pickOf(data: TestData, choice: Choice, materialId: string, purpose: string): TestDataPick {
   const source = data.sources[choice.source]
   const branch = source.branches[choice.branch]
   return {
     material_id: materialId,
+    purpose,
     test_type_key: source.key,
     orientation: branch.orientation,
     temperature_k: branch.temperature_k,
@@ -253,7 +254,7 @@ function TestPicker({
           </Table>
           {source.left_out > 0 && (
             <p className="text-muted-foreground text-sm">
-              {source.left_out}건은 필요한 곡선이 없거나 보류 중이라 뺐습니다.
+              {source.left_out}건은 채택 전이거나, 필요한 곡선이 없거나, 보류 중이라 뺐습니다.
             </p>
           )}
           {drafts > 0 && (
@@ -338,7 +339,7 @@ function MaterialData({
     setFailed(null)
     setRefused(null)
     try {
-      onDone((await easyApi.cardFromTests(pickOf(data, choice!, row.material_id))).id)
+      onDone((await easyApi.cardFromTests(pickOf(data, choice!, row.material_id, purpose.key))).id)
     } catch (caught) {
       const reasons = refusal(caught)
       if (reasons) setRefused(reasons)
@@ -463,11 +464,11 @@ function ManyMaterials({
           const linear = data.sources.find((one) => one.linear_only)
           const why = linear
             ? `${linear.label}만 있습니다(선형 탄성 전용, 소성 없음)`
-            : '카드로 만들 시험이 없습니다'
+            : (data.sources.find((one) => one.reason)?.reason ?? '카드로 만들 시험이 없습니다')
           missed.push({ id: row.material_id, lines: [`${row.material_name} — ${why}`] })
           continue
         }
-        cards = [...cards, (await easyApi.cardFromTests(pickOf(data, choice, row.material_id))).id]
+        cards = [...cards, (await easyApi.cardFromTests(pickOf(data, choice, row.material_id, purpose.key))).id]
       } catch (caught) {
         // 까닭은 시험 이름으로 시작하고, 시험 이름은 재료 이름으로 시작한다.
         const lines = refusal(caught) ?? [

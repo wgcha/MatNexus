@@ -139,6 +139,7 @@ describe('재료 하나', () => {
     expect(asked()).toEqual([
       {
         material_id: 'a',
+        purpose: 'drop',
         test_type_key: 'tensile',
         orientation: 'MD',
         temperature_k: null,

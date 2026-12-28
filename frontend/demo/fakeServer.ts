@@ -102,10 +102,13 @@ export function combine(texts: string[], family: string): string {
 
 /**
  * 「채택 전」 시험을 만든다(ADR 0105) — 녹화한 시험은 모두 채택돼 있어 그 흐름을 볼 수 없다.
- * 굽힘은 기본 처리로 카드가 되고, TD 인장은 담당자가 볼 것(녹화된 경고)이 나와 요청으로 넘어간다.
+ * 굽힘은 소성이 필요한 목적이면 요청으로, 진동이면 기본 처리로 카드가 된다. TD 인장은 담당자가 볼 것(녹화된
+ * 경고)이 나와 요청으로 넘어간다.
  */
 const passes = (kind: string) => kind === 'flexural'
 const stops = (kind: string, orientation: string) => kind === 'tensile' && orientation === 'TD'
+
+const PLASTIC = ['static', 'drop', 'forming']
 
 function markDrafts(data: Recorded) {
   for (const [path, body] of Object.entries(data.get)) {
@@ -115,6 +118,11 @@ function markDrafts(data: Recorded) {
       for (const branch of source.branches)
         for (const run of branch.bundles.flatMap((one) => one.runs))
           run.adopted = !passes(source.key) && !stops(source.key, branch.orientation)
+      if (source.linear_only && PLASTIC.some((one) => path.endsWith(`purpose=${one}`))) {
+        source.reason = '채택한 결과가 없고, 기본 처리로는 탄성계수만 나옵니다. 이 목적에는 소성이 필요합니다.'
+        source.branches = []
+        source.start = 0
+      }
     }
   }
   for (const { pick, card, row } of data.testCards) {

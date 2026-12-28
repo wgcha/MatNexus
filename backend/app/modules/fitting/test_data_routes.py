@@ -96,7 +96,7 @@ class TestDataSourceOut(BaseModel):
     start: int
     """이 원천을 고르면 먼저 설 갈래(`branches` 의 자리) — 상온이 있으면 상온."""
     left_out: int
-    """못 쓰는 시험 수 — 필요한 곡선 · 값이 없거나(기본 처리로도 안 나오거나) 보류 중이다."""
+    """못 쓰는 시험 수 — 채택 전이거나, 필요한 곡선 · 값이 없거나, 보류 중이다."""
 
 
 class TestDataDefaultOut(BaseModel):
@@ -132,12 +132,21 @@ class TestDataOut(BaseModel):
 
 class TestDataCardIn(BaseModel):
     material_id: uuid.UUID
+    purpose: str
+    """`GET /fitting/purposes` 의 key — 채택 전 시험을 써도 되는지가 목적마다 다르다."""
     test_type_key: str
     orientation: str
     temperature_k: float | None
     """`null` 은 온도 미기재 갈래."""
     test_run_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
     stat: Stat = "mean"
+
+
+def _purpose(key: str) -> purposes.PurposeDef:
+    found = next((one for one in purposes.load() if one.key == key), None)
+    if found is None:
+        raise NotFound("MNX-FITTING-0056", "그런 사용목적이 없습니다.")
+    return found
 
 
 def _stats(method: test_data.Method | None) -> list[TestDataStatOut]:
@@ -212,11 +221,9 @@ def test_data_of(
     """카드로 만들 수 있는 시험을 원천 · 방향/온도 · 시험일로 나눠 준다."""
     cards.load_builtin()
     fitting.load_builtin()
-    wanted = next((one for one in purposes.load() if one.key == purpose), None)
-    if wanted is None:
-        raise NotFound("MNX-FITTING-0056", "그런 사용목적이 없습니다.")
+    wanted = _purpose(purpose)
     material, groups = statistics_services.groups_for_material(db, user, material_id)
-    sources = test_data.sources_of(db, material, groups)
+    sources = test_data.sources_of(db, material, groups, wanted)
 
     row = purpose_readiness(PurposeReadinessRequest(material_ids=[material.id]), user, db)[0]
     card, full = _used_card(db, row, purpose)
@@ -337,6 +344,7 @@ def create_test_data_card(
     저장하지 않고** `MNX-FITTING-0058` 로 까닭(`details.reasons`)을 준다."""
     cards.load_builtin()
     fitting.load_builtin()
+    purpose = _purpose(payload.purpose)
     material, groups = statistics_services.groups_for_material(db, user, payload.material_id)
     group = statistics_services.pick_group(
         groups, payload.test_type_key, payload.orientation, payload.temperature_k
@@ -347,7 +355,7 @@ def create_test_data_card(
     # 길은 원천 전체로 정한다 — 고른 시험만 보면 화면이 말한 길과 달라질 수 있다.
     source = next(
         one
-        for one in test_data.sources_of(db, material, groups)
+        for one in test_data.sources_of(db, material, groups, purpose)
         if one.key == payload.test_type_key
     )
     method = source.method

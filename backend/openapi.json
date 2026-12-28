@@ -39187,6 +39187,10 @@
             "title": "Orientation",
             "type": "string"
           },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
           "stat": {
             "default": "mean",
             "enum": [
@@ -39225,6 +39229,7 @@
         },
         "required": [
           "material_id",
+          "purpose",
           "test_type_key",
           "orientation",
           "temperature_k",

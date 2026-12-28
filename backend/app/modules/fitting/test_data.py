@@ -13,8 +13,9 @@
 길은 시험 종류의 이름이 아니라 **채택 결과에 있는 열**로 정한다. 부서가 만든 전단 시험도 처리가
 상당 진응력 · 소성변형률을 내면 table 로 간다.
 
-**채택한 결과가 없는 시험**은 기본 처리가 낼 열로 대어 보고 같은 목록에 세운다(ADR 0105). 기본
-선택은 채택한 시험이 먼저다.
+**채택한 결과가 없는 시험**은 기본 처리가 낼 열로 대어 보고 같은 목록에 세운다(ADR 0105).
+비선형 카드는 인장만 그렇게 하고, 굽힘은 선형으로 충분한 목적에서만 한다. 기본 선택은 채택한
+시험이 먼저다.
 """
 
 from __future__ import annotations
@@ -251,7 +252,7 @@ def _reason(
     material: Material, kind: str, groups: Sequence[Group], pending: Sequence[Candidate]
 ) -> str:
     """이 원천으로 카드를 못 만드는 까닭."""
-    if pending or any(one.members for one in groups):
+    if any(one.members for one in groups):
         other = _other_family(material, kind)
         if other:
             return other
@@ -266,7 +267,30 @@ def _reason(
     return "읽은 곡선이 없어 처리할 수 없습니다."
 
 
-def sources_of(db: Session, material: Material, groups: Sequence[Group]) -> list[Source]:
+def _held_back(kind: str, method: Method | None, purpose: purposes.PurposeDef) -> str | None:
+    """채택 전 시험을 기본 처리로 카드에 쓰지 않는 까닭. 써도 되면 `None`.
+
+    비선형은 처리가 확실한 인장만 자동으로 만든다. 굽힘 · 압축의 비선형은 역해석이 있어야 해서
+    담당자에게 보낸다(2026-12-28 사용자 결정).
+    """
+    if method is None or kind in purposes.load_test_data().nonlinear_drafts:
+        return None
+    if not method.linear_only:
+        return (
+            "채택한 결과가 없습니다. 이 시험의 비선형 카드는 자동으로 만들지 않습니다 — "
+            "담당자가 처리해야 합니다."
+        )
+    if purpose.plastic:
+        return (
+            "채택한 결과가 없고, 기본 처리로는 탄성계수만 나옵니다. 이 목적에는 소성이 "
+            "필요합니다."
+        )
+    return None
+
+
+def sources_of(
+    db: Session, material: Material, groups: Sequence[Group], purpose: purposes.PurposeDef
+) -> list[Source]:
     """시험이 있는 원천 전부 — 못 만드는 것도 까닭과 함께. 시험 종류의 정렬 차례."""
     by_type: dict[uuid.UUID, list[Group]] = defaultdict(list)
     for one in groups:
@@ -280,9 +304,11 @@ def sources_of(db: Session, material: Material, groups: Sequence[Group]) -> list
             waiting[run.id] for one in items for run in one.pending if run.id in waiting
         ]
         # **길은 채택한 결과가 정한다.** 그것으로 안 될 때만 기본 처리가 낼 것으로 정한다.
-        method = method_of(material, kind.key, adopted) or method_of(
-            material, kind.key, pending
-        )
+        method = method_of(material, kind.key, adopted)
+        held = _held_back(kind.key, method or method_of(material, kind.key, pending), purpose)
+        if held:
+            pending = []
+        method = method or method_of(material, kind.key, pending)
         skipped = 0
         branches: list[Branch] = []
         for one in items if method else []:
@@ -292,7 +318,11 @@ def sources_of(db: Session, material: Material, groups: Sequence[Group]) -> list
             skipped += len(one.members) + one.skipped_unadopted - len(usable)
             if usable:
                 branches.append(Branch(one, bundles_of(usable)))
-        reason = _reason(material, kind.key, items, pending) if method is None else None
+        reason = None
+        if method is None:
+            # 채택한 결과가 있는데 못 쓰는 것이면 그 까닭이 먼저다.
+            looked = any(one.members for one in items)
+            reason = (None if looked else held) or _reason(material, kind.key, items, pending)
         out.append(Source(kind.key, kind.label, method, reason, branches, skipped))
     order = {
         one.test_type.key: (one.test_type.sort_order, one.test_type.key) for one in groups

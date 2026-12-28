@@ -24475,6 +24475,8 @@ export interface components {
             material_id: string;
             /** Orientation */
             orientation: string;
+            /** Purpose */
+            purpose: string;
             /**
              * Stat
              * @default mean

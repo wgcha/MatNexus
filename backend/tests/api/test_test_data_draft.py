@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from test_bend_compress_api import _import, _zwick_flexural
+from test_bend_compress_api import _import, _instron_compression, _zwick_flexural
 from test_bend_compress_api import _runs as _bend
 from test_bend_compress_api import seeded as seeded
 from test_fitting_basis import _material, _runs
@@ -258,7 +258,7 @@ def test_기본_처리로_안_되는_시험은_까닭을_말한다(
     assert "보류" in _look(client, admin_headers, material)["sources"][0]["reason"]
 
 
-def test_굽힘도_기본_처리로_등가_탄성_카드가_된다(
+def test_굽힘은_선형으로_충분한_목적에서만_기본_처리로_카드가_된다(
     client: TestClient, admin_headers: Headers, db: Session, seeded: None
 ) -> None:
     standard = _import(client, admin_headers, "iso_178")[0]["value"]
@@ -273,9 +273,14 @@ def test_굽힘도_기본_처리로_등가_탄성_카드가_된다(
         count=2,
     )
     material = str(db.scalar(select(Material.id)))
-    made = _make(
-        client, admin_headers, material, runs, test_type_key="flexural", orientation="NA"
-    )
+    bend = {"test_type_key": "flexural", "orientation": "NA"}
+    # 소성이 필요한 목적에는 요청으로 보낸다 — 화면도, 카드를 만드는 창구도.
+    source = _look(client, admin_headers, material)["sources"][0]
+    assert "소성이 필요" in source["reason"] and source["branches"] == []
+    assert _make(client, admin_headers, material, runs, **bend).status_code == 422
+    assert _results(db) == 0
+
+    made = _make(client, admin_headers, material, runs, purpose="vibration", **bend)
     assert made.status_code == 201, made.text
     assert len(made.json()["source"]["unadopted"]) == 2
     assert made.json()["blocks"]["elastic"]["values"]["youngs_modulus"] == pytest.approx(
@@ -284,36 +289,11 @@ def test_굽힘도_기본_처리로_등가_탄성_카드가_된다(
     assert _adopted(db, runs) == [None, None]
 
 
-def _pressed(*, cycles: int, top: float = 0.7) -> bytes:
-    """ISO 3386-1 시편(100 x 100 x 50 mm)을 `cycles` 번 — 평탄 뒤 치밀화하는 연질 폼."""
-    up = np.linspace(0, top, 300)
-    strain = np.concatenate([np.concatenate([up, up[-2:0:-1]])] * cycles)
-    if cycles == 1:
-        strain = up
-    stress = 6e3 * np.tanh(strain / 0.03) + 1e4 * strain + 1e5 * strain**6
-    rows = "\n".join(
-        f"{i * 0.1:.1f},{e * 50:.6g},{s * 0.01 / 1e3:.6g}"
-        for i, (e, s) in enumerate(zip(strain, stress, strict=True))
-    )
-    return (
-        "Time (s),Compressive extension (mm),Compressive load (kN)\n" + rows + "\n"
-    ).encode()
-
-
-@pytest.mark.parametrize(
-    ("family", "cycles", "block"),
-    [("Foam", 4, "foam_curve"), ("Rubber", 4, "hyperelastic"), ("Foam", 1, None)],
-)
-def test_압축은_폼과_고무면_기본_처리로_카드가_되고_규격대로_안_눌렀으면_까닭을_댄다(
-    client: TestClient,
-    admin_headers: Headers,
-    db: Session,
-    seeded: None,
-    family: str,
-    cycles: int,
-    block: str | None,
+@pytest.mark.parametrize("family", ["Foam", "Rubber"])
+def test_압축의_비선형_카드는_채택_전이면_만들지_않고_까닭을_말한다(
+    client: TestClient, admin_headers: Headers, db: Session, seeded: None, family: str
 ) -> None:
-    standard = _import(client, admin_headers, "iso_3386_1")[0]["value"]
+    standard = _import(client, admin_headers, "iso_7743_a")[0]["value"]
     runs = _bend(
         client,
         db,
@@ -321,29 +301,21 @@ def test_압축은_폼과_고무면_기본_처리로_카드가_되고_규격대�
         standard=standard,
         test_type="compression",
         filename="raw.csv",
-        data=_pressed(cycles=cycles, top=0.7 if family == "Foam" else 0.3),
+        data=_instron_compression(),
         count=2,
     )
     material = db.scalar(select(Material))
     assert material is not None
-    key = str(material.id)
-
-    # 폼을 다른 계열로 등록해 두면 안 된다 — 까닭이 재료 계열이라고 말한다.
-    source = _look(client, admin_headers, key)["sources"][0]
-    assert source["branches"] == []
-    assert "Foam" in source["reason"] and "Polymer" in source["reason"]
-
     material.family = family
     db.commit()
+    key = str(material.id)
+    for purpose in ("static", "vibration"):
+        body = _look(client, admin_headers, key, purpose)
+        assert body["default"] is None and body["recommended"] == "card"
+        assert "담당자" in body["sources"][0]["reason"]
+        assert body["sources"][0]["branches"] == []
     made = _make(
         client, admin_headers, key, runs, test_type_key="compression", orientation="NA"
     )
-    if block is None:
-        # 규격은 네 번째 사이클을 쓰라는데 한 번만 눌렀다.
-        assert made.status_code == 422
-        assert "4번째" in made.json()["error"]["details"]["reasons"][0]
-    else:
-        assert made.status_code == 201, made.text
-        assert made.json()["blocks"][block]["rows"]
-        assert len(made.json()["source"]["unadopted"]) == 2
-    assert _adopted(db, runs) == [None, None]
+    assert made.status_code == 422
+    assert _results(db) == 0 and _adopted(db, runs) == [None, None]

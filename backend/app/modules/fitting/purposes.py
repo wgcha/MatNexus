@@ -101,6 +101,8 @@ class TestDataRules(BaseModel):
 
     band_k: float = Field(gt=0, le=5)
     room_c: tuple[float, float]
+    nonlinear_drafts: list[str]
+    """채택 전에도 기본 처리로 비선형 카드를 만드는 시험 종류."""
     groups: dict[str, GroupRoute]
 
 

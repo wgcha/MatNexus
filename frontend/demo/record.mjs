@@ -137,6 +137,8 @@ for (const { material_id } of readiness) {
           if (runs.length < source.min_runs || (stat.key !== 'mean' && runs.length < 2)) continue
           const pick = {
             material_id,
+            // 카드의 내용은 목적과 무관하다. 채택한 시험만 있는 서버에서 녹화한다.
+            purpose: 'static',
             test_type_key: source.key,
             orientation: branch.orientation,
             temperature_k: branch.temperature_k,
