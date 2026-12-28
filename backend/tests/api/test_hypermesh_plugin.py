@@ -57,13 +57,13 @@ def address(client: TestClient) -> Iterator[str]:
     thread.join(10)
 
 
-def tcl(tmp_path: Path, script: str) -> str:
+def tcl(tmp_path: Path, script: str, home: Path = HYPERMESH_DIR) -> str:
     assert TCLSH is not None
     path = tmp_path / "run.tcl"
     path.write_text(
         "fconfigure stdout -encoding utf-8 -translation lf\n"
         f"source -encoding utf-8 {{{MOCK.as_posix()}}}\n"
-        f"source {{{(HYPERMESH_DIR / 'init.tcl').as_posix()}}}\n" + script,
+        f"source {{{(home / 'init.tcl').as_posix()}}}\n" + script,
         encoding="utf-8",
         newline="\n",
     )
@@ -110,6 +110,22 @@ def test_꾸러미에_서버_주소가_적히고_토큰은_없다(
         headers=admin_headers,
     )
     assert bad.status_code == 422
+
+
+@needs_tcl
+def test_받은_꾸러미가_서버_주소를_읽으며_불러와진다(
+    client: TestClient, admin_headers: dict[str, str], tmp_path: Path
+) -> None:
+    """소스 폴더에는 `server.conf` 가 없어, 그것을 읽다 멈추는 결함이 사내에서야 보였다."""
+    got = client.get(
+        "/api/fitting/plugins/hypermesh",
+        params={"server": "http://matnexus.local:8030"},
+        headers=admin_headers,
+    )
+    with zipfile.ZipFile(io.BytesIO(got.content)) as pack:
+        pack.extractall(tmp_path)
+    out = tcl(tmp_path, "puts [dict get $::MatNexus::config server]\n", tmp_path / "MatNexus")
+    assert out == "http://matnexus.local:8030\n"
 
 
 def test_HyperMesh_가_시스템_인코딩으로_읽는_파일은_ASCII_다() -> None:
