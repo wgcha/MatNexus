@@ -109,13 +109,13 @@ jobs:
           $busy.Start()
           Must ((Pilot -Port 8019) -ne 0) '쓰는 중인 포트는 거절한다'
           Must (-not (Test-Path $env:PILOT)) '거절하면 아무것도 안 만든다'
-          # 운영 포트 · 글자 · 쓰는 중인 포트를 차례로 넣으면 다시 묻고, 비어 있는 번호에서 진행한다.
-          $said = '8010', 'abc', '8019', '8020' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1
+          # 없는 드라이브, 운영 포트 · 글자 · 쓰는 중인 포트를 차례로 넣으면 다시 묻고, 비어 있는 번호에서 진행한다.
+          $said = 'Z', 'C', '8010', 'abc', '8019', '8020' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1
           $code = $LASTEXITCODE
           $said | Out-Host
           $busy.Stop()
-          Must ($code -eq 0) '포트를 물어 설치'
-          Must (@($said | Where-Object { "$_" -match '다른 번호를 넣어' }).Count -eq 3) '못 쓰는 번호 셋을 다시 물었다'
+          Must ($code -eq 0) '드라이브와 포트를 물어 설치'
+          Must (@($said | Where-Object { "$_" -match '다시 넣어' }).Count -eq 4) '못 쓰는 답 넷을 다시 물었다'
           Must ((ProdState) -eq $before) '설치 뒤 운영판 그대로(프로세스도 안 내려갔다)'
           Must ((Get-Content "${env:PILOT}_data\filestore\ci\sample.txt") -eq 'production') '파일스토어가 복사됐다'
           foreach ($name in 'MatNexusPilot', 'MatNexusPilotWorker') {
@@ -142,6 +142,7 @@ jobs:
           # 간이판에 쌓인 것은 갱신해도 남고, 운영에는 안 간다.
           Sql 'matnexus_pilot' 'create table ci_mark(x int)' | Out-Null
           $secret = Select-String -Path "$env:PILOT\backend\.env" -Pattern '^JWT_SECRET=' | ForEach-Object { $_.Line }
+          Must ((Pilot -AppPath D:\Server\MNX-UI) -ne 0) '깔려 있는데 다른 위치를 주면 거절한다'
           Must ((Pilot -Port 8031) -eq 0) '새 패키지로 갱신'
           Must (Select-String -Path "$env:PILOT\backend\.env" -Pattern '^PORT=8020$' -Quiet) '갱신해도 포트가 그대로다'
           Must ((Sql 'matnexus_pilot' "select to_regclass('ci_mark') is not null") -eq 't') '갱신해도 간이판 자료가 남는다'
@@ -169,10 +170,27 @@ jobs:
           if ((Get-Service MatNexus, MatNexusWorker, MatNexusMcp | Where-Object Status -ne 'Running')) { throw '운영 서비스가 멈췄다' }
           Invoke-RestMethod http://127.0.0.1:8010/api/health | Out-Host
 
+      - name: D 드라이브로 옮겨 깔기
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'root'
+          'D', '8030' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'D 드라이브 설치 실패' }
+          if (-not (Test-Path 'D:\Server\MNX-UI_data\filestore\ci\sample.txt')) { throw '첨부가 D 에 없다' }
+          # 옛 DB 를 덮지 않고 다음 이름을 쓴다. 다시 부를 때는 아무것도 안 줘도 그 위치 · DB · 포트를 찾는다.
+          & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File bundle\pilot.ps1
+          if ($LASTEXITCODE -ne 0) { throw '매개변수 없는 갱신 실패' }
+          $text = Get-Content 'D:\Server\MNX-UI\backend\.env' -Raw
+          if ($text -notmatch '(?m)/matnexus_pilot2\r?$' -or $text -notmatch '(?m)^PORT=8030\r?$') { throw 'DB 이름 · 포트가 다르다' }
+          foreach ($port in 8010, 8030) { Invoke-RestMethod "http://127.0.0.1:$port/api/health" | Out-Host }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 -Action Status
+          & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 -Action Uninstall
+          if ($LASTEXITCODE -ne 0) { throw '제거 실패' }
+
       - name: 로그
         if: failure()
         run: |
-          Get-ChildItem C:\Server\*_data\logs\*.log -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }
+          Get-ChildItem C:\Server\*_data\logs\*.log, D:\Server\*_data\logs\*.log -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }
 
       - name: 꾸러미 올리기
         uses: actions/upload-artifact@v4

@@ -33,10 +33,12 @@ param(
     [string]$Action = 'Install',
     # 운영판 폴더. 비우면 MatNexus 서비스에서 찾고, 없으면 C:\Server\MatNexus.
     [string]$SourcePath,
-    [string]$AppPath = 'C:\Server\MNX-UI',
+    # 비우면 깔려 있는 간이판을 서비스에서 찾고, 처음이면 드라이브를 물어 <드라이브>:\Server\MNX-UI 에 둔다.
+    [string]$AppPath,
     # 비우면 처음 설치할 때 묻는다. 이미 깔린 간이판은 그 포트를 그대로 쓴다.
     [int]$Port,
-    [string]$DbName = 'matnexus_pilot',
+    # 비우면 깔려 있는 간이판의 것. 처음이면 matnexus_pilot(있으면 matnexus_pilot2 …).
+    [string]$DbName,
     # 비우면 이 스크립트 옆의 deploy_package.zip.
     [string]$ZipPath,
     # python 3.13 · PostgreSQL bin 폴더를 저절로 못 찾을 때.
@@ -85,16 +87,78 @@ function Test-Health([int]$at) {
     try { return Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$at/api/health" -TimeoutSec 5 } catch { return $null }
 }
 
-if (-not $SourcePath) {
-    $registered = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\MatNexus\Parameters' -ErrorAction SilentlyContinue
-    $SourcePath = if ($registered -and $registered.AppDirectory) { Split-Path -Parent $registered.AppDirectory } else { 'C:\Server\MatNexus' }
+# 묻고, 못 쓰는 답이면 까닭을 말하고 다시 묻는다. $Problem 은 까닭(쓸 수 있으면 빈 값)을 낸다.
+function Read-Choice([string]$Question, [string]$Default, [scriptblock]$Problem) {
+    for ($try = 0; $try -lt 10; $try++) {
+        # 물을 수 없는 자리(-NonInteractive)에서는 Read-Host 가 오류를 낸다 — 기본값으로 간다.
+        try { $answer = "$(Read-Host "$Question (그냥 Enter 를 누르면 $Default)")".Trim() } catch { $answer = '' }
+        if (-not $answer) { $answer = $Default }
+        $why = & $Problem $answer
+        if (-not $why) { return $answer }
+        Write-Host "  $why 다시 넣어 주세요." -ForegroundColor Yellow
+    }
+    throw '쓸 수 있는 답을 받지 못했습니다. 아무것도 바뀌지 않았습니다.'
 }
+
+# 서비스가 가리키는 앱 폴더. 등록돼 있지 않으면 $null.
+function Get-ServiceAppPath([string]$name) {
+    $found = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name\Parameters" -ErrorAction SilentlyContinue
+    if ($found -and $found.AppDirectory) { return (Split-Path -Parent $found.AppDirectory) }
+    return $null
+}
+
+if (-not $SourcePath) { $SourcePath = Get-ServiceAppPath 'MatNexus' }
+if (-not $SourcePath) { $SourcePath = 'C:\Server\MatNexus' }
 $SourcePath = $SourcePath.TrimEnd('\')
+
+$installed = Get-ServiceAppPath 'MatNexusPilot'
 $AppPath = $AppPath.TrimEnd('\')
+if ($installed -and $AppPath -and $AppPath -ne $installed) {
+    throw "간이판은 $installed 에 있습니다. -AppPath 를 빼고 부르세요. 다른 곳으로 옮기려면 먼저 -Action Uninstall 을 하세요."
+}
+if (-not $AppPath) { $AppPath = $installed }
+if (-not $AppPath -and $Action -ne 'Install') { Write-Host '간이판이 설치돼 있지 않습니다.'; exit 0 }
+
+function Get-SourceStore {
+    $path = Read-EnvValue $sourceEnv 'FILESTORE_DIR'
+    if (-not $path) { $path = 'filestore' }
+    if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path (Join-Path $SourcePath 'backend') $path }
+    return $path
+}
+$sourceEnv = Join-Path $SourcePath 'backend\.env'
+
+# --- 드라이브 — 처음 설치할 때 묻는다 ------------------------------------------------
+if (-not $AppPath) {
+    if (-not (Test-Path $sourceEnv)) { throw "운영판을 찾지 못했습니다: $sourceEnv — -SourcePath 로 운영판 폴더를 지정하세요." }
+    $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })
+    $storeBytes = 0
+    if (Test-Path (Get-SourceStore)) {
+        $storeBytes = (Get-ChildItem (Get-SourceStore) -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    }
+    $needGb = [math]::Round($storeBytes / 1GB + 5, 1)
+    Write-Host "설치할 드라이브 — 프로그램과 첨부 사본이 들어갑니다(약 ${needGb}GB). DB 는 PostgreSQL 이 쓰는 드라이브에 남습니다."
+    foreach ($one in $drives) {
+        Write-Host ("  {0}  여유 {1:N1}GB / 전체 {2:N1}GB" -f $one.Name.Substring(0, 2), ($one.AvailableFreeSpace / 1GB), ($one.TotalSize / 1GB))
+    }
+    $letter = Read-Choice '드라이브' ($SourcePath.Substring(0, 1).ToUpper()) {
+        param($answer)
+        $picked = $drives | Where-Object { $answer -match '^[A-Za-z]:?\\?$' -and $_.Name[0] -eq $answer.ToUpper()[0] }
+        if (-not $picked) { "'$answer' 은(는) 위 목록에 없는 드라이브입니다." }
+        elseif ($picked.AvailableFreeSpace / 1GB -lt $needGb) { "$answer 드라이브는 여유가 모자랍니다." }
+    }
+    $AppPath = $letter.Substring(0, 1).ToUpper() + ':\Server\MNX-UI'
+    Write-Log "설치 위치: $AppPath"
+}
 $dataPath = $AppPath + '_data'
 $envFile = Join-Path $AppPath 'backend\.env'
 $python = Join-Path ($AppPath + '_venvs') 'backend\Scripts\python.exe'
 $nssm = Join-Path ($AppPath + '_tools') 'nssm.exe'
+
+# 이 폴더가 간이판의 것인가(쿠키 이름이 표식이다). 그러면 DB 이름도 거기 적힌 것을 쓴다.
+$marked = (Test-Path $envFile) -and ((Read-EnvValue $envFile 'REFRESH_COOKIE_NAME') -eq 'mnx_refresh_pilot')
+$installedDb = if ($marked -and (Read-EnvValue $envFile 'DATABASE_URL') -match '://[^/]+/([^?]+)') { $Matches[1] } else { '' }
+$autoDb = -not $DbName -and -not $installedDb
+if (-not $DbName) { $DbName = if ($installedDb) { $installedDb } else { 'matnexus_pilot' } }
 $services = @(
     @{ Name = 'MatNexusPilot'; Script = 'run.py'; Log = 'service-server.log' },
     @{ Name = 'MatNexusPilotWorker'; Script = 'run_worker.py'; Log = 'service-worker.log' }
@@ -148,7 +212,6 @@ if ($Action -eq 'Uninstall') {
     exit 0
 }
 
-$sourceEnv = Join-Path $SourcePath 'backend\.env'
 if (-not (Test-Path $sourceEnv)) { throw "운영판을 찾지 못했습니다: $sourceEnv — -SourcePath 로 운영판 폴더를 지정하세요." }
 if ($DbName -cnotmatch '^[a-z][a-z0-9_]{0,50}$') { throw "-DbName 은 영문 소문자 · 숫자 · 밑줄만 씁니다: $DbName" }
 
@@ -167,7 +230,6 @@ if ($sourceDsn -notmatch '://(?<user>[^:]+):(?<pw>[^@]*)@(?<host>[^:/]+):(?<port
 $dbUser = [uri]::UnescapeDataString($Matches['user']); $dbPassword = [uri]::UnescapeDataString($Matches['pw'])
 $dbHost = $Matches['host']; $dbPort = $Matches['port']; $sourceDb = $Matches['db']
 if ($DbName -eq $sourceDb) { throw "-DbName 이 운영 DB($sourceDb)와 같습니다." }
-$pilotDsn = $sourceDsn -replace '(://[^/]+/)[^?]+', "`${1}$DbName"
 
 $sourcePort = Read-EnvValue $sourceEnv 'PORT'
 if (-not $sourcePort) { $sourcePort = 8010 }
@@ -175,7 +237,9 @@ $sourceMcpPort = Read-EnvValue $sourceEnv 'MCP_PORT'
 if (-not $sourceMcpPort) { $sourceMcpPort = 8012 }
 
 # 못 쓰는 까닭. 쓸 수 있으면 빈 값이다. 운영판의 것은 **지금 멈춰 있어도** 비켜 간다.
-function Get-PortProblem([int]$at) {
+function Get-PortProblem([string]$answer) {
+    $at = 0
+    [void][int]::TryParse($answer, [ref]$at)
     if ($at -lt 1024 -or $at -gt 65535) { return '포트는 1024 ~ 65535 사이의 숫자입니다.' }
     if ($at -eq [int]$sourcePort) { return "$at 은(는) 운영판의 포트입니다." }
     if ($at -eq [int]$sourceMcpPort) { return "$at 은(는) 운영판의 AI 연결(MCP) 포트입니다." }
@@ -183,13 +247,11 @@ function Get-PortProblem([int]$at) {
     return ''
 }
 
-$sourceStore = Read-EnvValue $sourceEnv 'FILESTORE_DIR'
-if (-not $sourceStore) { $sourceStore = 'filestore' }
-if (-not [IO.Path]::IsPathRooted($sourceStore)) { $sourceStore = Join-Path (Join-Path $SourcePath 'backend') $sourceStore }
+$sourceStore = Get-SourceStore
 $store = Join-Path $dataPath 'filestore'
 
 # 이 폴더 · DB 가 간이판의 것인가. 아니면 손대지 않는다.
-$ours = (Test-Path $envFile) -and ((Read-EnvValue $envFile 'DATABASE_URL') -eq $pilotDsn)
+$ours = $marked -and $installedDb -eq $DbName
 if ((Test-Path $AppPath) -and -not $ours) {
     throw "$AppPath 가 이미 있는데 이 설정(DB $DbName)의 간이판이 아닙니다. 다른 -AppPath 를 주거나 처음에 준 -DbName 을 그대로 주세요."
 }
@@ -203,22 +265,12 @@ if ($ours) {
     $Port = $kept
 } else {
     $free = 8020
-    while ($free -lt 8120 -and (Get-PortProblem $free)) { $free++ }
+    while ($free -lt 8120 -and (Get-PortProblem "$free")) { $free++ }
     if ($PSBoundParameters.ContainsKey('Port')) {
-        $problem = Get-PortProblem $Port
+        $problem = Get-PortProblem "$Port"
         if ($problem) { throw "$problem 비어 있는 번호: $free" }
     } else {
-        $Port = 0
-        for ($try = 0; $try -lt 10 -and -not $Port; $try++) {
-            # 물을 수 없는 자리(-NonInteractive)에서는 Read-Host 가 오류를 낸다 — 비어 있는 번호로 간다.
-            try { $answer = "$(Read-Host "간이판 포트 번호 (그냥 Enter 를 누르면 $free)")".Trim() } catch { $answer = '' }
-            if (-not $answer) { $answer = "$free" }
-            $number = 0
-            [void][int]::TryParse($answer, [ref]$number)
-            $problem = Get-PortProblem $number
-            if ($problem) { Write-Host "  $problem 다른 번호를 넣어 주세요." -ForegroundColor Yellow } else { $Port = $number }
-        }
-        if (-not $Port) { throw '쓸 수 있는 포트를 받지 못했습니다. 아무것도 바뀌지 않았습니다.' }
+        $Port = [int](Read-Choice '간이판 포트 번호' "$free" ${function:Get-PortProblem})
     }
     Write-Log "포트 $Port : 비어 있음 — 진행합니다."
 }
@@ -277,6 +329,12 @@ try {
     Write-Log "PostgreSQL $major · 도구 $script:pg"
 
     $haveDb = (Invoke-Sql 'postgres' "select 1 from pg_database where datname = '$DbName'") -eq '1'
+    # 제거하고 다시 깔면 옛 DB 가 남아 있다 — 덮지 않고 다음 이름으로 간다.
+    for ($n = 2; $haveDb -and $autoDb; $n++) {
+        Write-Log "DB $DbName 이 이미 있어 그대로 둡니다 — 다른 이름을 씁니다."
+        $DbName = "matnexus_pilot$n"
+        $haveDb = (Invoke-Sql 'postgres' "select 1 from pg_database where datname = '$DbName'") -eq '1'
+    }
     if ($haveDb -and -not $ours) { throw "DB $DbName 이 이미 있습니다. 덮지 않습니다 — 다른 -DbName 을 주세요." }
     if ($Action -eq 'Refresh') {
         if (-not $ours) { throw '간이판이 아직 없습니다. 먼저 설치하세요.' }
@@ -324,6 +382,7 @@ try {
         if ($ours) {
             Copy-Item $envFile $stagedEnv
         } else {
+            $pilotDsn = $sourceDsn -replace '(://[^/]+/)[^?]+', "`${1}$DbName"
             $bytes = New-Object byte[] 48
             [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
             $lines = @('APP_ENV=production', "DATABASE_URL=$pilotDsn", "JWT_SECRET=$([Convert]::ToBase64String($bytes))",
