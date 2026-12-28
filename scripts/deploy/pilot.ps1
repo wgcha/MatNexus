@@ -34,7 +34,8 @@ param(
     # 운영판 폴더. 비우면 MatNexus 서비스에서 찾고, 없으면 C:\Server\MatNexus.
     [string]$SourcePath,
     [string]$AppPath = 'C:\Server\MNX-UI',
-    [int]$Port = 8020,
+    # 비우면 처음 설치할 때 묻는다. 이미 깔린 간이판은 그 포트를 그대로 쓴다.
+    [int]$Port,
     [string]$DbName = 'matnexus_pilot',
     # 비우면 이 스크립트 옆의 deploy_package.zip.
     [string]$ZipPath,
@@ -71,6 +72,15 @@ function Read-EnvValue([string]$file, [string]$name) {
     return ($line -replace "^\s*$name\s*=", '').Trim().Trim([char]34).Trim([char]39)
 }
 
+# 쓰는 중인 포트인가. **바인딩만 해 보면 모자란다** — 다른 앱이 127.0.0.1 이나 IPv6 에만 붙어 있으면
+# 전역 바인딩이 성공한다. 듣고 있는 목록을 먼저 본다.
+function Test-PortFree([int]$at) {
+    $listening = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    if ($listening | Where-Object { $_.Port -eq $at }) { return $false }
+    $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Any, $at)
+    try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+}
+
 function Test-Health([int]$at) {
     try { return Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$at/api/health" -TimeoutSec 5 } catch { return $null }
 }
@@ -85,7 +95,6 @@ $dataPath = $AppPath + '_data'
 $envFile = Join-Path $AppPath 'backend\.env'
 $python = Join-Path ($AppPath + '_venvs') 'backend\Scripts\python.exe'
 $nssm = Join-Path ($AppPath + '_tools') 'nssm.exe'
-$ruleName = "MatNexus Pilot $Port"
 $services = @(
     @{ Name = 'MatNexusPilot'; Script = 'run.py'; Log = 'service-server.log' },
     @{ Name = 'MatNexusPilotWorker'; Script = 'run_worker.py'; Log = 'service-worker.log' }
@@ -96,7 +105,8 @@ function Show-Status {
         $found = Get-Service $svc.Name -ErrorAction SilentlyContinue
         Write-Host ("  {0,-20} {1}" -f $svc.Name, $(if ($found) { $found.Status } else { '등록 안 됨' }))
     }
-    $at = if (Test-Path $envFile) { [int](Read-EnvValue $envFile 'PORT') } else { $Port }
+    if (-not (Test-Path $envFile)) { Write-Host "  간이판이 설치돼 있지 않습니다: $AppPath"; return }
+    $at = [int](Read-EnvValue $envFile 'PORT')
     $health = Test-Health $at
     Write-Host "  간이판 :$at  $(if ($health) { "답합니다 — $($health.version), DB $($health.database)" } else { '답이 없습니다' })"
     Write-Host "  로그   $dataPath\logs"
@@ -161,7 +171,17 @@ $pilotDsn = $sourceDsn -replace '(://[^/]+/)[^?]+', "`${1}$DbName"
 
 $sourcePort = Read-EnvValue $sourceEnv 'PORT'
 if (-not $sourcePort) { $sourcePort = 8010 }
-if ($Port -eq [int]$sourcePort) { throw "-Port 가 운영판($sourcePort)과 같습니다." }
+$sourceMcpPort = Read-EnvValue $sourceEnv 'MCP_PORT'
+if (-not $sourceMcpPort) { $sourceMcpPort = 8012 }
+
+# 못 쓰는 까닭. 쓸 수 있으면 빈 값이다. 운영판의 것은 **지금 멈춰 있어도** 비켜 간다.
+function Get-PortProblem([int]$at) {
+    if ($at -lt 1024 -or $at -gt 65535) { return '포트는 1024 ~ 65535 사이의 숫자입니다.' }
+    if ($at -eq [int]$sourcePort) { return "$at 은(는) 운영판의 포트입니다." }
+    if ($at -eq [int]$sourceMcpPort) { return "$at 은(는) 운영판의 AI 연결(MCP) 포트입니다." }
+    if (-not (Test-PortFree $at)) { return "포트 $at 을(를) 이미 쓰고 있습니다." }
+    return ''
+}
 
 $sourceStore = Read-EnvValue $sourceEnv 'FILESTORE_DIR'
 if (-not $sourceStore) { $sourceStore = 'filestore' }
@@ -173,9 +193,34 @@ $ours = (Test-Path $envFile) -and ((Read-EnvValue $envFile 'DATABASE_URL') -eq $
 if ((Test-Path $AppPath) -and -not $ours) {
     throw "$AppPath 가 이미 있는데 이 설정(DB $DbName)의 간이판이 아닙니다. 다른 -AppPath 를 주거나 처음에 준 -DbName 을 그대로 주세요."
 }
-if (-not $ours) {
-    $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Any, $Port)
-    try { $listener.Start(); $listener.Stop() } catch { throw "포트 $Port 를 이미 쓰고 있습니다. -Port 로 다른 번호를 주세요." }
+
+# --- 포트 — 처음 설치할 때 묻는다 ---------------------------------------------------
+if ($ours) {
+    $kept = [int](Read-EnvValue $envFile 'PORT')
+    if ($PSBoundParameters.ContainsKey('Port') -and $Port -ne $kept) {
+        Write-Warning "이미 깔린 간이판의 포트 $kept 을(를) 그대로 씁니다(-Port $Port 는 처음 설치할 때만 씁니다)."
+    }
+    $Port = $kept
+} else {
+    $free = 8020
+    while ($free -lt 8120 -and (Get-PortProblem $free)) { $free++ }
+    if ($PSBoundParameters.ContainsKey('Port')) {
+        $problem = Get-PortProblem $Port
+        if ($problem) { throw "$problem 비어 있는 번호: $free" }
+    } else {
+        $Port = 0
+        for ($try = 0; $try -lt 10 -and -not $Port; $try++) {
+            # 물을 수 없는 자리(-NonInteractive)에서는 Read-Host 가 오류를 낸다 — 비어 있는 번호로 간다.
+            try { $answer = "$(Read-Host "간이판 포트 번호 (그냥 Enter 를 누르면 $free)")".Trim() } catch { $answer = '' }
+            if (-not $answer) { $answer = "$free" }
+            $number = 0
+            [void][int]::TryParse($answer, [ref]$number)
+            $problem = Get-PortProblem $number
+            if ($problem) { Write-Host "  $problem 다른 번호를 넣어 주세요." -ForegroundColor Yellow } else { $Port = $number }
+        }
+        if (-not $Port) { throw '쓸 수 있는 포트를 받지 못했습니다. 아무것도 바뀌지 않았습니다.' }
+    }
+    Write-Log "포트 $Port : 비어 있음 — 진행합니다."
 }
 
 # --- PostgreSQL 도구 — 서버와 같은 판을 쓴다 --------------------------------------
@@ -366,7 +411,6 @@ foreach ($svc in $services) {
     Start-Service $name
     Write-Log "$name 시작"
 }
-$Port = [int](Read-EnvValue $envFile 'PORT')
 $ruleName = "MatNexus Pilot $Port"
 if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
     try {
