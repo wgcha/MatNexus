@@ -46,8 +46,7 @@ proc *feinputwithdata2 {reader path args} {
     lappend ::hm::calls [list $reader $data]
     if {$::hm::broken} return
     # 진짜는 Radioss 버전을 `/BEGIN` 에서 읽고, 없으면 거절한다(2026-12-28 사내 실측).
-    if {[string match #radioss* $reader]
-            && ![regexp -line {\A#RADIOSS STARTER\n/BEGIN\n.{4,80}\n {6}20\d\d {9}0$} $data]} {
+    if {[string match #radioss* $reader] && ![regexp {\n/BEGIN\n(?:#[^\n]*\n)*[^\n]+\n(?:#[^\n]*\n)* {6}20\d\d {9}0\n} $data]} {
         error "The file is not a correct Radioss Block File (file version = 0)"
     }
     foreach {all id} [regexp -all -inline -line {^(?:MAT\d\*\s+|/MAT/\w+/)(\d+)} $data] {lappend ::hm::mats $id}

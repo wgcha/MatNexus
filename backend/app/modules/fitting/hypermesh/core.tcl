@@ -373,31 +373,41 @@ proc ::MatNexus::readers {} {
     return $out
 }
 
-# Radioss 파일은 다른 덱이 #include 하는 꼴이라 `/BEGIN` 이 없다. HyperMesh 는 거기서 Radioss
-# 버전을 읽으므로, 없으면 「not a correct Radioss Block File (file version = 0)」 로 거절한다.
-# 첫 줄 뒤에 그 블록만 끼운다. 단위는 파일의 /UNIT/1 과 같게 적어 값이 환산되지 않는다.
-proc ::MatNexus::with_begin {data} {
-    if {[regexp -line {^/BEGIN} $data]} {return $data}
-    if {![regexp {/UNIT/1\r?\n[^\n]*\n(?:#[^\n]*\n)*\s*(\S+)\s+(\S+)\s+(\S+)} $data -> mass length time]} {
+# Radioss 파일을 HyperMesh 가 읽는 꼴로. 서버의 파일은 다른 덱이 #include 하는 것이라 버전과
+# 단위를 적는 `/BEGIN` 이 없고, HyperMesh 는 「not a correct Radioss Block File (file version
+# = 0)」 로 거절한다. 2026.1 에서 읽히는 것을 확인한 꼴(이슈 9)대로 바꾼다.
+#   - 머리 설명은 `##` 로 적는다.
+#   - `/UNIT/1` 은 주석으로 두고 같은 단위를 `/BEGIN` 에 적는다. 재료 줄 끝의 단위 번호(1)도
+#     가리킬 곳이 없어지므로 뗀다.
+# 물성값과 곡선 줄은 손대지 않는다.
+proc ::MatNexus::hypermesh_radioss {data} {
+    set lines [split $data \n]
+    set at [lsearch -exact $lines /UNIT/1]
+    set begins [lsearch -exact $lines /BEGIN]
+    if {$at < 0 || $begins >= 0 || [lindex $lines 0] ne "#RADIOSS STARTER"} {
+        error "받은 Radioss 파일의 머리가 예상과 다릅니다. MatNexus 관리자에게 알려 주세요."
+    }
+    # /UNIT/1 · 이름 · 칸 이름 · 단위 셋
+    set units [lindex $lines $at+3]
+    if {[llength [regexp -all -inline {\S+} $units]] != 3} {
         error "받은 파일에서 단위계를 읽지 못했습니다."
     }
-    # 버전은 지금 프로파일의 것("RadiossBlock Radioss2026"). 연도가 아니면 지원하는 가장 낮은 판.
-    set version 2024
-    catch {regexp -nocase {radioss(20\d\d)} [hm_framework getuserprofile] -> version}
-    set units [format %20s%20s%20s $mass $length $time]
-    set begin "/BEGIN\nmatnexus\n[format %10d%10d $version 0]\n$units\n$units\n"
-    if {![regexp -indices {\A#RADIOSS STARTER[^\n]*\n} $data first]} {
-        return "#RADIOSS STARTER\n$begin$data"
+    set out [list "#RADIOSS STARTER"]
+    foreach line [lrange $lines 1 $at+3] {lappend out "##[string trimleft $line #]"}
+    lappend out /BEGIN "#Runname" MatNexus "#   Invers      Irun" "      2024         0" \
+        "#    Input_mass_unit   Input_length_unit     Input_time_unit" $units \
+        "#     Work_mass_unit    Work_length_unit      Work_time_unit" $units
+    foreach line [lrange $lines $at+4 end] {
+        lappend out [regsub {^(/(?:MAT/LAW\d+|HEAT/MAT)/\d+)/1$} $line {\1}]
     }
-    set at [lindex $first 1]
-    return "[string range $data 0 $at]$begin[string range $data $at+1 end]"
+    return [join $out \n]
 }
 
 # 받은 파일을 모델로 읽힌다. 새로 생긴 재료의 번호들을 돌려준다. 하나도 안 생기면 오류다 -
 # 가져오기 명령은 못 읽은 파일에도 조용히 끝날 수 있다.
 proc ::MatNexus::import_deck {data solver format mid} {
     set readers [readers]
-    if {$solver eq "openradioss"} {set data [with_begin $data]}
+    if {$solver eq "openradioss"} {set data [hypermesh_radioss $data]}
     set path [temp_path mnx_${mid}.[dict get $format extension]]
     set out [open $path wb]
     puts -nonewline $out $data
