@@ -371,7 +371,7 @@ class Test솔버를_고른다:
         assert made["filename"].endswith(".rad")
         assert made["skipped"] == [] and made["card_count"] == 1
         # 요청의 MID 가 그 솔버의 자리에 박힌다 — 카드 유래 번호가 아니다.
-        assert "/MAT/LAW36/7/1" in made["text"]
+        assert "/MAT/LAW36/7\n" in made["text"]
         from matcore import export
 
         assert f"/MAT/LAW36/{export.solver_id_from(str(card.id))}/1" not in made["text"]
@@ -465,8 +465,8 @@ class Test솔버를_고른다:
         assert made["literature_format"] == "openradioss_elastic"
         lines = made["text"].rstrip("\n").split("\n")
         assert lines.count("/END") == 1 and lines[-1] == "/END"
-        assert sum(line.startswith("/UNIT/") for line in lines) == 1
-        assert "/MAT/LAW36/1/1" in lines and "/MAT/LAW1/2/1" in lines
+        assert lines.count("/BEGIN") == 1
+        assert "/MAT/LAW36/1" in lines and "/MAT/LAW1/2" in lines
 
     def test_카드가_없는_재료는_이유와_함께_건너뛴다(
         self, client: TestClient, db: Session, admin_headers: dict[str, str]

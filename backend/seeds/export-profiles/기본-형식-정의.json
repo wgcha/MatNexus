@@ -614,11 +614,11 @@
       "definition": {
         "extension": "rad",
         "suffix": "",
-        "describe": "/MAT/LAW36 + /FUNCT — 표 형식 소성. /UNIT 블록으로 단위를 선언한다(OpenRadioss·Altair Radioss 공통 Starter 형식).",
+        "describe": "/MAT/LAW36 + /FUNCT — 표 형식 소성. /BEGIN 블록으로 버전과 단위를 선언한다(OpenRadioss·Altair Radioss 공통 Starter 형식).",
         "keywords": [
           "/MAT/LAW36",
           "/FUNCT/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -648,10 +648,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# LAW36 E and nu are temperature independent: the lowest-temperature value is used.",
@@ -701,7 +701,7 @@
             "when": "distinct(rate_table, strain_rate) > 1"
           },
           {
-            "text": "/MAT/LAW36/{id}/1"
+            "text": "/MAT/LAW36/{id}"
           },
           {
             "text": "{name}"
@@ -833,7 +833,7 @@
         "describe": "/HEAT/MAT — 열해석용 재료. 체적 열용량(RHOCP(밀도 곱하기 비열))과 전도도를 받는다. 전도도는 표가 아니라 `AS + BS·T` 두 계수다.",
         "keywords": [
           "/HEAT/MAT",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -886,10 +886,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "note": "비열이 온도 {count(heat)}점으로 적혀 있는데 /HEAT/MAT 의 RHOCP 는 상수 한 칸입니다. 가장 낮은 온도({first(heat, temperature):.5g} K)의 값을 썼습니다.",
@@ -918,7 +918,7 @@
             "text": "# {name}"
           },
           {
-            "text": "/HEAT/MAT/{id}/1"
+            "text": "/HEAT/MAT/{id}"
           },
           {
             "text": "#                 T0               RHOCP                  AS                  BS"
@@ -10611,7 +10611,7 @@
         "describe": "/MAT/LAW1 — 선형 탄성. 소성 표가 없는 카드(문헌 값·DMA 선형 구간)용.",
         "keywords": [
           "/MAT/LAW1/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -10634,10 +10634,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# LAW1 is temperature independent: the lowest-temperature value is used.",
@@ -10649,7 +10649,7 @@
             "when": "lve.lve_strain_limit"
           },
           {
-            "text": "/MAT/LAW1/{id}/1"
+            "text": "/MAT/LAW1/{id}"
           },
           {
             "text": "{name}"
@@ -10712,7 +10712,7 @@
         "keywords": [
           "/MAT/LAW36",
           "/FUNCT/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -10762,10 +10762,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# LAW36 E and nu are temperature independent: the lowest-temperature value is used.",
@@ -10809,7 +10809,7 @@
             "when": "rate_table.model == \"cowper_symonds\" and has(rate_table.cs_d) and has(rate_table.cs_p)"
           },
           {
-            "text": "/MAT/LAW36/{id}/1"
+            "text": "/MAT/LAW36/{id}"
           },
           {
             "text": "{name}"
@@ -10986,7 +10986,7 @@
         "describe": "/MAT/LAW42(OGDEN) — Neo-Hookean·Mooney-Rivlin·Ogden 을 Ogden 꼴로 옮긴다. Yeoh·2차 다항식은 이 꼴로 못 적어 안 낸다. 비압축 정도는 카드의 푸아송비로 준다.",
         "keywords": [
           "/MAT/LAW42",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -11044,10 +11044,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# Nominal (engineering) stress fit - uniaxial data only."
@@ -11080,7 +11080,7 @@
             "text": "# nu = {elastic.poisson_ratio:g} from the card sets the bulk modulus."
           },
           {
-            "text": "/MAT/LAW42/{id}/1"
+            "text": "/MAT/LAW42/{id}"
           },
           {
             "text": "{name}"
@@ -11371,7 +11371,7 @@
         "describe": "/MAT/LAW42 + Prony — Neo-Hookean(장기 전단탄성률) 위에 Prony 항을 얹는다. 작은 변형에서 선형 점탄성과 같다. 체적은 탄성(순간 값 그대로).",
         "keywords": [
           "/MAT/LAW42",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -11429,10 +11429,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# G0 = E0/(2(1+nu)) = {(elastic.youngs_modulus / (2 * (1 + elastic.poisson_ratio))):.6E}   (E0={elastic.youngs_modulus:.6E}, nu={elastic.poisson_ratio:g})"
@@ -11462,7 +11462,7 @@
             "when": "missing:viscoelastic.reference_temperature_k"
           },
           {
-            "text": "/MAT/LAW42/{id}/1"
+            "text": "/MAT/LAW42/{id}"
           },
           {
             "text": "{name}"

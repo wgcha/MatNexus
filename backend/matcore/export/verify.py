@@ -57,6 +57,7 @@ from matcore.export import (
     hyperelastic_bulk,
     hyperelastic_terms,
     prepare,
+    split_radioss_begin,
     to_system,
 )
 from matcore.export.systems import MM_N_TONNE
@@ -312,6 +313,8 @@ def _material(solver: str, rendered: str) -> str:
         lines = [line for line in lines if line.strip().upper() not in ("*KEYWORD", "*END")]
     if solver == "radioss":
         # Radioss 는 빈 줄도 한 줄로 읽는다 — 빈 줄은 그대로 둔다(LAW42 의 빈 카드).
+        # `/BEGIN` 도 뗀다 — 틀에 있고, 단위계가 같다(mm·N·tonne).
+        _, lines = split_radioss_begin(lines)
         lines = [line for line in lines if line not in ("#RADIOSS STARTER", "/END")]
     return "\n".join(lines)
 

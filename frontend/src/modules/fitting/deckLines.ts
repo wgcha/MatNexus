@@ -126,6 +126,7 @@ export const BLOCKS = [
   { key: 'provenance', label: '근거 줄만' },
   { key: 'elastic', label: '탄성 (Abaqus, 온도별 표까지)' },
   { key: 'thermal', label: '열물성 (Abaqus)' },
+  { key: 'radioss_begin', label: 'Radioss /BEGIN (버전 · 단위계 선언)' },
   { key: 'radioss_unit', label: 'Radioss /UNIT (단위계 선언)' },
   { key: 'header_lines', label: '근거 줄 (주석 기호 없이 — CST 설명 칸)' },
   { key: 'notes_line', label: '근거 한 줄 (prefix·suffix 사이 — quote 로 aedt·xml 글자 규칙)' },

@@ -67,7 +67,7 @@ class Test형식:
 
     def test_openradioss_는_소성변형률이_먼저다(self) -> None:
         text = export.render("openradioss", CARD).text
-        assert "/MAT/LAW36/42/1" in text
+        assert "/MAT/LAW36/42\n" in text
         assert "/FUNCT/42" in text
         # X=소성변형률, Y=응력.
         assert "  0.000000000000E+00     2.500000000E+08" in text
@@ -87,7 +87,7 @@ class Test형식:
         """**환산하지 않는다 — 선언한다.** 우리가 mm 로 바꿔 내보내면 그 덱의
         다른 재료가 SI 인지 확인할 길이 없다."""
         radioss = export.render("openradioss", CARD).text
-        assert "/UNIT/1" in radioss and "kg" in radioss
+        assert "/BEGIN" in radioss and "kg" in radioss
         # Abaqus 는 단위 키워드가 없다. 그래서 주석으로 적는다.
         assert "Consistent units: kg, m, s, Pa" in export.render("abaqus", CARD).text
 

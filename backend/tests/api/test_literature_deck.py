@@ -3,7 +3,7 @@
 무는 것이 넷이다.
 
     형식은 판정한다     카드 내보내기와 같은 목록에서 문헌이 채울 수 있는 것만(곡선·JSON 빠짐)
-    다른 솔버도 선다     Abaqus 는 재료마다 *MATERIAL, Radioss 는 /UNIT·/END 가 파일에 한 번
+    다른 솔버도 선다     Abaqus 는 재료마다 *MATERIAL, Radioss 는 /BEGIN·/END 가 파일에 한 번
     매핑을 거친다        이은 것만 실리고(선팽창계수도), 안 이은 값은 각주가 말한다
     정의판도 같다        기본 형식의 정의판을 켜면 목록에 서고, 코드판과 같은 글자가 나온다
 
@@ -199,13 +199,13 @@ class Test다른_솔버도_선다:
         assert body["solver"] == "openradioss" and body["filename"].endswith(".rad")
         lines = body["text"].rstrip("\n").split("\n")
         assert lines.count("/END") == 1 and lines[-1] == "/END"
-        assert sum(line.startswith("/UNIT/") for line in lines) == 1
+        assert lines.count("/BEGIN") == 1
         assert lines.count("#RADIOSS STARTER") == 1
         assert sum(line.startswith("/MAT/LAW1/") for line in lines) == 2
-        # 두 재료가 다 /UNIT 뒤, /END 앞에 있다.
-        unit = next(i for i, line in enumerate(lines) if line.startswith("/UNIT/"))
+        # 두 재료가 다 /BEGIN 뒤, /END 앞에 있다.
+        begin = lines.index("/BEGIN")
         mats = [i for i, line in enumerate(lines) if line.startswith("/MAT/LAW1/")]
-        assert unit < mats[0] < mats[1] < len(lines) - 1
+        assert begin < mats[0] < mats[1] < len(lines) - 1
 
 
 class Test매핑을_거친다:
@@ -467,7 +467,7 @@ class Test정의판도_같다:
         code = build(client, admin_headers, "openradioss_elastic", items)
         defined = build(client, admin_headers, "openradioss_elastic_def", items)
         assert code.status_code == 200 and defined.status_code == 200, defined.text
-        # 합치기(한 /UNIT · 한 /END)까지 같다 — 정의판도 솔버 규약으로 합쳐진다.
+        # 합치기(한 /BEGIN · 한 /END)까지 같다 — 정의판도 솔버 규약으로 합쳐진다.
         assert defined.json()["text"] == code.json()["text"]
 
 

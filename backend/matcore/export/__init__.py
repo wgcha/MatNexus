@@ -9,7 +9,7 @@
 전부 SI(kg·m·s·Pa) 그대로 쓴다. 환산 계수는 1.0 이다. mm·ton·s 로 푸는 사람이
 있지만, 우리가 환산해서 내보내면 **그 덱의 다른 재료가 SI 인지 확인할 길이
 없다** — 단위계가 섞인 덱은 조용히 1000배 틀린 답을 낸다. 대신 단위를 **선언**한다:
-OpenRadioss 는 `/UNIT/1` 블록으로, Abaqus 는 단위 키워드가 없으므로 주석으로.
+OpenRadioss 는 `/BEGIN` 블록으로, Abaqus 는 단위 키워드가 없으므로 주석으로.
 
 65도 같은 판단이었다 — 변환 엔진이 있는데도 익스포트 경로에 두지 않고, 정본이
 아닌 단위가 들어오면 거부했다.
@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -1106,7 +1106,8 @@ def _register_template_blocks() -> None:
                       (Abaqus `**` · LS-DYNA·Nastran `$` · ANSYS `!` · Radioss `#`)
         elastic       Abaqus *ELASTIC — 온도별 표의 빈 칸을 검사한다
         thermal       Abaqus 열 키워드 — 표가 이기고, ZERO 는 기준 온도가 있을 때만
-        radioss_unit  Radioss /UNIT — 우리 기호를 Radioss 단위 코드로(tonne → Mg)
+        radioss_begin Radioss /BEGIN — 입력 버전과 단위계(tonne → Mg)
+        radioss_unit  Radioss /UNIT/1 — 이 묶음을 쓰는 사용자 정의가 있어 남긴다
     """
     template.register_block("header", lambda deck, comment="**": _header(deck, str(comment)))
     # 출처 줄만 — 머리 제목·단위 말 없이(Johnson-Cook 덱의 머리가 이 모양이다).
@@ -1114,6 +1115,7 @@ def _register_template_blocks() -> None:
         "provenance",
         lambda deck, comment="**": [f"{comment} {line}" for line in deck.provenance],
     )
+    template.register_block("radioss_begin", lambda deck: _begin_block(deck))
     template.register_block("radioss_unit", lambda deck: _unit_block(deck))
     template.register_block(
         "elastic",
@@ -1514,10 +1516,10 @@ RADIOSS_RATE_HINT = (
     label="Radioss (탄소성)",
     extension="rad",
     describe=(
-        "/MAT/LAW36 + /FUNCT — 표 형식 소성. /UNIT 블록으로 단위를 선언한다"
+        "/MAT/LAW36 + /FUNCT — 표 형식 소성. /BEGIN 블록으로 버전과 단위를 선언한다"
         "(OpenRadioss·Altair Radioss 공통 Starter 형식)."
     ),
-    keywords=("/MAT/LAW36", "/FUNCT/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW36", "/FUNCT/", "/BEGIN", "/END"),
     needs=(
         # LAW36 은 RHO_I 가 자리 있는 필드다. 비울 수 없다.
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
@@ -1531,10 +1533,9 @@ def render_openradioss(deck: Deck) -> Rendered:
     엉뚱한 재료로 계산한다.
     """
     points, notes = prepare(deck.pairs("table", "plastic_strain", "true_stress"))
-    lines = ["#RADIOSS STARTER", *_header(deck, "#")]
-    # **단위를 선언한다.** Abaqus 와 달리 이 솔버는 단위 블록이 있어서 값이 아니라
-    # 선언으로 맞출 수 있다.
-    lines.extend(_unit_block(deck))
+    lines = ["#RADIOSS STARTER", *_header(deck, "##")]
+    # **버전과 단위를 선언한다.** `/BEGIN` 이 없으면 HyperMesh 가 파일을 거절한다.
+    lines.extend(_begin_block(deck))
     flat, said = law36_flat_elastic(deck)
     lines.extend(flat)
     notes.extend(said)
@@ -1744,7 +1745,7 @@ def law36_lines(
     density = deck.number("elastic", "density")
     assert youngs is not None and poisson is not None and density is not None
     count = len(curves)
-    lines = [f"/MAT/LAW36/{deck.solver_id}/1", deck.name]
+    lines = [f"/MAT/LAW36/{deck.solver_id}", deck.name]
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))
     lines.append(f"#{'E':>19}{'nu':>20}{'Eps_p_max':>20}{'Eps_t':>20}{'Eps_m':>20}")
@@ -1839,7 +1840,7 @@ def _linear_in_temperature(points: list[tuple[float, float]]) -> tuple[float, fl
         "/HEAT/MAT — 열해석용 재료. 체적 열용량(RHOCP(밀도 곱하기 비열))과 전도도를 받는다. "
         "전도도는 표가 아니라 `AS + BS·T` 두 계수다."
     ),
-    keywords=("/HEAT/MAT", "/UNIT/1", "/END"),
+    keywords=("/HEAT/MAT", "/BEGIN", "/END"),
     needs=(
         # **RHOCP 로 들어간다** — 밀도 곱하기 비열이다. 비열만으로는 못 만들고,
         # 0 을 넣으면 열용량 0 인 재료가 된다.
@@ -1883,8 +1884,8 @@ def render_openradioss_thermal(deck: Deck) -> Rendered:
         )
 
     notes: list[str] = []
-    lines = ["#RADIOSS STARTER", *_header(deck, "#")]
-    lines.extend(_unit_block(deck))
+    lines = ["#RADIOSS STARTER", *_header(deck, "##")]
+    lines.extend(_begin_block(deck))
 
     # RHOCP(밀도 곱하기 비열). **비열이 온도를 타면 첫 점을 쓴다** — 이 필드는 상수 하나다.
     volumetric = density * heats[0][1]
@@ -1928,7 +1929,7 @@ def render_openradioss_thermal(deck: Deck) -> Rendered:
     # 한 줄 적어서, 그 줄이 T0·RHOCP 줄로 읽히고 값이 한 줄씩 밀렸다(2026-09-27).
     # 이름은 주석으로 남긴다 — 덱에서 짝을 찾을 때 쓴다.
     lines.append(f"# {deck.name}")
-    lines.append(f"/HEAT/MAT/{deck.solver_id}/1")
+    lines.append(f"/HEAT/MAT/{deck.solver_id}")
     lines.append(f"#{'T0':>19}{'RHOCP':>20}{'AS':>20}{'BS':>20}")
     lines.append(_fixed(initial) + _fixed(volumetric) + _fixed(intercept) + _fixed(slope))
     # 둘째 줄도 파서가 무조건 읽는다. 비우면 기본값(녹는점 1e20 · EFRAC 1)이다 — 0 을
@@ -2269,8 +2270,77 @@ def render_json(deck: Deck) -> Rendered:
     return Rendered(text=json.dumps(body, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
 
+#: `/BEGIN` 의 Invers — 이 덱의 칸이 따르는 Radioss 입력 버전. 사내 HyperMesh 2026.1 이
+#: 읽은 값이다(2026-12-28).
+RADIOSS_INPUT_VERSION = 2024
+
+#: `/BEGIN` 앞에 적는 주의. include 파일의 `/BEGIN` 은 무시되고 `/UNIT` 도 없으므로, 계가
+#: 다른 덱에 넣으면 **환산 없이 조용히** 읽힌다.
+RADIOSS_INCLUDE_NOTE = (
+    "## /BEGIN is ignored in an include file: include this only in a deck with the same units."
+)
+
+
+def _begin_block(deck: Deck) -> list[str]:
+    """Radioss `/BEGIN` — 런 이름 · 입력 버전 · 입력 단위계 · 계산 단위계.
+
+    전에는 `/UNIT/1` 만 적었다. HyperMesh 는 버전을 `/BEGIN` 에서 읽고, 없으면 「not a
+    correct Radioss Block File (file version = 0)」 로 거절한다(2026-12-28, 이슈 9).
+    **두 단위계를 같게 적는다** — 다르면 Starter 가 값을 환산한다.
+    """
+    units = _radioss_units(deck)
+    return [
+        RADIOSS_INCLUDE_NOTE,
+        "/BEGIN",
+        "#Runname",
+        "MatNexus",
+        f"#{'Invers':>9}{'Irun':>10}",
+        f"{RADIOSS_INPUT_VERSION:>10}{0:>10}",
+        f"#{'Input_mass_unit':>19}{'Input_length_unit':>20}{'Input_time_unit':>20}",
+        units,
+        f"#{'Work_mass_unit':>19}{'Work_length_unit':>20}{'Work_time_unit':>20}",
+        units,
+    ]
+
+
+def split_radioss_begin(lines: Sequence[str]) -> tuple[list[str], list[str]]:
+    """덱 줄 → (`/BEGIN` 묶음, 나머지). 없으면 앞이 빈 목록이다.
+
+    `/BEGIN` 은 파일에 하나만 선다 — 재료를 합치거나 모델에 끼울 때 떼어 낸다. 주석이 아닌
+    네 줄(런 이름 · 버전 · 단위 둘)이 한 묶음이다. 정의로 만든 형식은 주석을 안 적을 수 있다.
+    """
+    begin: list[str] = []
+    rest: list[str] = []
+    left = 0
+    for line in lines:
+        if line == RADIOSS_INCLUDE_NOTE:
+            begin.append(line)
+        elif left:
+            begin.append(line)
+            left -= not line.startswith("#")
+        elif line.rstrip() == "/BEGIN":
+            begin.append(line)
+            left = 4
+        else:
+            rest.append(line)
+    return begin, rest
+
+
+def _radioss_units(deck: Deck) -> str:
+    """질량 · 길이 · 시간을 20칸씩 — `/BEGIN` 과 `/UNIT` 이 같은 줄을 쓴다."""
+    system = deck.units
+    return (
+        _radioss_unit(system.mass, "g")
+        + _radioss_unit(system.length, "m")
+        + _radioss_unit(system.time, "s")
+    )
+
+
 def _unit_block(deck: Deck) -> list[str]:
-    """OpenRadioss `/UNIT/1`. **덱이 자기 단위계를 말한다.**
+    """Radioss `/UNIT/1`. **덱이 자기 단위계를 말한다.**
+
+    기본 형식은 이제 `/BEGIN` 을 쓴다(`_begin_block`). 이 묶음을 부르는 사용자 정의는 재료
+    줄이 `/1` 로 이 번호를 가리키므로 그대로 둔다.
 
     전에는 `MNX_SI_KG_M_S` 가 박혀 있었다. 단위계를 고를 수 있게 되는 순간 그
     이름은 거짓말이 된다 — 그리고 그 거짓말은 **솔버가 그대로 믿는다.**
@@ -2281,9 +2351,7 @@ def _unit_block(deck: Deck) -> list[str]:
         "/UNIT/1",
         name,
         f"#{'MU_M':>19}{'MU_L':>20}{'MU_T':>20}",
-        _radioss_unit(system.mass, "g")
-        + _radioss_unit(system.length, "m")
-        + _radioss_unit(system.time, "s"),
+        _radioss_units(deck),
     ]
 
 
