@@ -115,7 +115,8 @@ jobs:
           $said | Out-Host
           $busy.Stop()
           Must ($code -eq 0) '드라이브와 포트를 물어 설치'
-          Must (@($said | Where-Object { "$_" -match '다시 넣어' }).Count -eq 4) '못 쓰는 답 넷을 다시 물었다'
+          Must (@($said | Where-Object { "$_" -match 'Try again' }).Count -eq 4) '못 쓰는 답 넷을 다시 물었다'
+          Must (-not ($said | Where-Object { "$_" -match '[^\x00-\x7F]' })) '화면에 한글이 안 나간다(콘솔에서 깨진다)'
           Must ((ProdState) -eq $before) '설치 뒤 운영판 그대로(프로세스도 안 내려갔다)'
           Must ((Get-Content "${env:PILOT}_data\filestore\ci\sample.txt") -eq 'production') '파일스토어가 복사됐다'
           foreach ($name in 'MatNexusPilot', 'MatNexusPilotWorker') {
