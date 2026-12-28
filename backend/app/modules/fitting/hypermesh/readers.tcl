@@ -10,5 +10,7 @@
 set optistruct [list {#optistruct\optistruct} [list "OptiStruct " " " "ANSA " "PATRAN " \
     "EXPAND_IDS_FOR_FORMULA_SETS " "ASSIGNPROP_BYHMCOMMENTS" "IMPORT_MATERIAL_METADATA"]]
 
-# 문서로 확인하지 못한 값 - 사내 첫 시험에서 확인한다.
-set openradioss [list {#radioss\radiossblk} [list "Radioss " " "]]
+# 리더 이름은 2026.1 에서 통하는 것을 확인했다(이슈 9). `~D01_OPTION 0` 은 엔진 파일(_0001.rad,
+# 옛 이름 D01)을 읽지 않는다 - 문자열은 Altair 의 *feinputwithdata2 - Radioss 문서에서. 끝의
+# 빈칸까지가 옵션이다.
+set openradioss [list {#radioss\radiossblk} [list "Radioss " " " "~D01_OPTION 0 "]]
