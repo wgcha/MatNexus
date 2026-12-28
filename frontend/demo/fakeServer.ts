@@ -287,6 +287,15 @@ export function createServer(data: Recorded) {
       return refuse(403, '데모판은 로그인 없이 열리므로 로그아웃이 없습니다.')
 
     if (path === '/materials' && method === 'GET') return json(listMaterials(query))
+    if (path === '/materials/parts/tree') {
+      // 녹화한 뒤에 트리의 재료에 분류 칸이 생겼다 — 다시 녹화하면 이 채움은 빼도 된다.
+      const tree = structuredClone(data.get[path]) as Schemas['PartTreeOut']
+      for (const one of tree.products.flatMap((product) => product.parts.flatMap((part) => part.materials))) {
+        one.family ??= materials.get(one.id)?.family ?? ''
+        one.category ??= materials.get(one.id)?.category ?? ''
+      }
+      return json(tree)
+    }
     if (path === '/fitting/purpose-readiness') {
       const { material_ids: ids, card_ids: cards = [] } = body as Schemas['PurposeReadinessRequest']
       const chosen = new Map(

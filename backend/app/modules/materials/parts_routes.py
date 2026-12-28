@@ -140,20 +140,24 @@ def parts_tree(
             MaterialPart.part_code,
             Material.id,
             Material.record_name,
+            Material.family,
+            Material.category,
         )
         .join(Material, Material.id == MaterialPart.material_id)
         .where(Material.id.in_(permissions.visible_material_ids(db, user)))
         .order_by(MaterialPart.product_name, MaterialPart.part_name, Material.record_name)
         .limit(TREE_MAX + 1)
     ).all()
-    products: dict[str, dict[str, tuple[set[str], dict[uuid.UUID, str]]]] = {}
-    for product, part, code, material_id, name in rows[:TREE_MAX]:
+    products: dict[str, dict[str, tuple[set[str], dict[uuid.UUID, PartTreeMaterialOut]]]] = {}
+    for product, part, code, material_id, name, family, category in rows[:TREE_MAX]:
         codes, found = products.setdefault(product or UNNAMED, {}).setdefault(
             part or UNNAMED, (set(), {})
         )
         if code:
             codes.add(code)
-        found[material_id] = name
+        found[material_id] = PartTreeMaterialOut(
+            id=material_id, name=name, family=family, category=category
+        )
     return PartTreeOut(
         products=[
             PartTreeProductOut(
@@ -162,10 +166,7 @@ def parts_tree(
                     PartTreePartOut(
                         part=part,
                         part_codes=sorted(codes),
-                        materials=[
-                            PartTreeMaterialOut(id=one, name=name)
-                            for one, name in found.items()
-                        ],
+                        materials=list(found.values()),
                     )
                     for part, (codes, found) in parts_of.items()
                 ],

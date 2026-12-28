@@ -19386,6 +19386,10 @@ export interface components {
         };
         /** PartTreeMaterialOut */
         PartTreeMaterialOut: {
+            /** Category */
+            category: string;
+            /** Family */
+            family: string;
             /**
              * Id
              * Format: uuid

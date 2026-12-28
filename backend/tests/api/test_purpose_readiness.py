@@ -239,5 +239,12 @@ def test_제품_트리는_한_재료를_부품마다_세운다(
     assert body["products"][0]["product"] == "폰 A"
     parts = {one["part"]: one for one in body["products"][0]["parts"]}
     assert parts["후면커버"]["part_codes"] == ["SA-1", "SA-2"]
-    assert [one["id"] for one in parts["후면커버"]["materials"]] == [str(material.id)]
+    assert parts["후면커버"]["materials"] == [
+        {
+            "id": str(material.id),
+            "name": material.record_name,
+            "family": material.family,
+            "category": material.category,
+        }
+    ]
     assert "(미지정)" in parts

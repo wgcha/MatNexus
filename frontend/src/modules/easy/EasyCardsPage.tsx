@@ -1,5 +1,8 @@
 /** 물성카드 받기 — 재료 → 사용목적 → 시험데이터 → 솔버 → 카드(ADR 0097 · 0103). */
 
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useNavigationType } from 'react-router-dom'
+
 import { CardStep } from '@/modules/easy/CardStep'
 import { DataStep } from '@/modules/easy/DataStep'
 import { DeckStep } from '@/modules/easy/DeckStep'
@@ -10,6 +13,7 @@ import { easyApi } from '@/modules/easy/api'
 import type { MaterialPurposes } from '@/modules/easy/api'
 import type { Flow } from '@/modules/easy/flow'
 import { useFlow } from '@/modules/easy/flow'
+import { forgetLists } from '@/modules/easy/materialList'
 import { PathBar } from '@/modules/easy/parts'
 import { materialsApi } from '@/modules/materials/api'
 import { EmptyState } from '@/shared/components/EmptyState'
@@ -22,7 +26,18 @@ import { useResource } from '@/shared/hooks/useResource'
 const chosenCards = (rows: MaterialPurposes[]) => rows.flatMap((one) => one.chosen?.card_id ?? [])
 
 export default function EasyCardsPage() {
+  // 메뉴나 링크로 새로 열면 재료 목록은 처음부터. 뒤로가기로 돌아온 것이면 보던 자리를 지킨다.
+  const arrived = useNavigationType()
+  useState(() => {
+    if (arrived !== 'POP') forgetLists()
+  })
+  const top = useRef<HTMLDivElement>(null)
   const { flow, go: move } = useFlow()
+  // 재료 목록을 한참 내린 채 고르면 다음 단계가 아래쪽부터 보인다. 재료 단계의 자리는 목록이 정한다.
+  useLayoutEffect(() => {
+    const main = top.current?.closest('main')
+    if (main && flow.step !== 'material') main.scrollTop = 0
+  }, [flow.step])
   const purposes = useResource(() => easyApi.purposes(), [])
   const asked = `${flow.materials.join()}|${flow.cards.join()}`
   const states = useResource(
@@ -88,7 +103,7 @@ export default function EasyCardsPage() {
   }
 
   return (
-    <div>
+    <div ref={top}>
       <h1 className="sr-only">물성카드 받기</h1>
       <PathBar
         flow={flow}

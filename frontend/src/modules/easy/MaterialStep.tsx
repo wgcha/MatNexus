@@ -3,14 +3,27 @@
  *
  * 재료명을 아는 사람은 검색으로, 제품이나 부품만 아는 사람은 트리로 온다. 「여러 개」 에서는
  * 어디서 체크하든 담은 재료 한 목록에 쌓인다.
+ *
+ * 트리의 항목을 누르면 오른쪽이 그 재료 목록이 된다. 하위 분류 버튼으로도 똑같이 들어가고,
+ * 어디 있는지는 주소(`at`)에 있어 뒤로가기가 한 단계 위로 간다.
  */
 
-import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Search, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ArrowUp, ChevronDown, ChevronRight, Search, X } from 'lucide-react'
 
 import { MATERIAL_LIMIT, easyApi, stateFor } from '@/modules/easy/api'
 import type { MaterialPurposes, PartTree, Purpose, State } from '@/modules/easy/api'
 import type { Flow } from '@/modules/easy/flow'
+import {
+  childrenOf,
+  partLabel,
+  productLabel,
+  productMaterials,
+  useMaterialList,
+  useNearEnd,
+  useReadiness,
+} from '@/modules/easy/materialList'
+import type { Child } from '@/modules/easy/materialList'
 import { BasketDialog, Segmented, StateLegend, StateMark } from '@/modules/easy/parts'
 import { materialsApi } from '@/modules/materials/api'
 import type { Classification } from '@/modules/materials/api'
@@ -19,6 +32,7 @@ import { ErrorNotice } from '@/shared/components/ErrorNotice'
 import { Button } from '@/shared/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card'
 import { Input } from '@/shared/components/ui/input'
+import { Skeleton } from '@/shared/components/ui/skeleton'
 import {
   Table,
   TableBody,
@@ -35,77 +49,11 @@ interface Named {
   name: string
 }
 
-interface Hit extends Named {
-  code: string
-  group: string
-  /** 이름이 아니라 제품 · 부품으로 걸렸으면 그 까닭. */
-  why?: string
-}
-
 interface PickProps {
   picked: Set<string>
   multi: boolean
   /** 하나만: 고르면 다음으로. 여러 개: 넣거나 뺀다. */
   onPick: (ids: string[], on: boolean) => void
-}
-
-const HITS = 30
-
-/** 이름 · 분류로 찾은 것과 제품 · 부품으로 찾은 것을 한 목록으로. */
-async function findMaterials(q: string): Promise<{ hits: Hit[]; more: boolean }> {
-  const byName = materialsApi.list({ q: q || undefined, limit: HITS })
-  if (!q) {
-    const page = await byName
-    return { hits: page.items.map(toHit), more: page.total > page.items.length }
-  }
-  const [named, used, tree] = await Promise.all([
-    byName,
-    materialsApi.list({ use: q, limit: HITS }),
-    easyApi.partTree(),
-  ])
-  const found = new Map<string, Hit>()
-  for (const one of named.items) found.set(one.id, toHit(one))
-  const wanted = q.toLowerCase()
-  const where = new Map<string, string>()
-  const byCode: string[] = []
-  for (const product of tree.products)
-    for (const part of product.parts) {
-      const code = part.part_codes.find((one) => one.toLowerCase().includes(wanted))
-      if (!code && ![product.product, part.part].some((one) => one.toLowerCase().includes(wanted)))
-        continue
-      const said = [product.product, part.part, code].filter(Boolean).join(' · ')
-      for (const one of part.materials) {
-        if (!where.has(one.id)) where.set(one.id, said)
-        if (code) byCode.push(one.id)
-      }
-    }
-  // `q` 도 용도를 본다 — 이름에 없는 말로 걸렸으면 어느 부품이라서인지 적는다.
-  for (const one of found.values()) if (!one.name.toLowerCase().includes(wanted)) one.why = where.get(one.id)
-  for (const one of used.items)
-    if (!found.has(one.id)) found.set(one.id, { ...toHit(one), why: where.get(one.id) ?? '적용 부품' })
-  // 부품코드는 서버의 `use` 가 안 본다 — 트리에서 찾은 것 가운데 빠진 것만 하나씩 받는다.
-  const rest = [...new Set(byCode)].filter((id) => !found.has(id)).slice(0, HITS)
-  for (const one of await Promise.all(rest.map((id) => materialsApi.get(id))))
-    found.set(one.id, { ...toHit(one), why: where.get(one.id) })
-  return {
-    hits: [...found.values()],
-    more: named.total > named.items.length || used.total > used.items.length,
-  }
-}
-
-function toHit(one: {
-  id: string
-  code: string
-  record_name: string
-  family: string
-  category: string
-}): Hit {
-  return {
-    id: one.id,
-    code: one.code,
-    name: one.record_name,
-    group: [one.family, one.category].filter(Boolean).join(' · '),
-  }
 }
 
 function Leaf({ item, picked, multi, onPick }: PickProps & { item: Named }) {
@@ -134,51 +82,83 @@ function Leaf({ item, picked, multi, onPick }: PickProps & { item: Named }) {
   )
 }
 
+interface TreeProps extends PickProps {
+  /** 지금 들어가 있는 자리(`flow.at`). */
+  at: string[]
+  onEnter: (at: string[]) => void
+}
+
+/**
+ * 트리의 가지. **이름을 누르면 오른쪽 목록이 그 자리로 간다.** 화살표는 트리 안에서 펼치기만 한다.
+ */
 function Branch({
+  node,
   label,
   count,
   all,
-  picked,
-  multi,
-  onPick,
+  onAll,
+  leafy,
   onOpen,
   children,
-}: PickProps & {
+  ...tree
+}: TreeProps & {
+  node: string[]
   label: string
-  count?: number
-  /** 이 가지의 재료 전부 — 있어야 가지째 체크한다. */
+  count: number
+  /** 이 가지의 재료 전부 — 있어야 가지째 체크한 것을 안다. */
   all?: string[]
+  /** 재료를 아직 안 받은 가지를 통째로 담는다. */
+  onAll?: () => void
+  /** 아래가 재료뿐인가 — 이름을 눌러도 안 펼친다. 같은 재료가 오른쪽 목록에 나온다. */
+  leafy?: boolean
   onOpen?: () => void
   children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const { at, onEnter, picked, multi, onPick } = tree
+  const within = at.length >= node.length && node.every((one, i) => one === at[i])
+  const here = within && at.length === node.length
+  const [open, setOpen] = useState(within && !leafy)
+  // 오른쪽 버튼으로 들어가도 트리가 따라 펼쳐진다.
+  useEffect(() => {
+    if (within && !leafy) setOpen(true)
+  }, [within, leafy])
   const inside = all?.filter((id) => picked.has(id)).length ?? 0
   return (
     <li>
-      <div className="hover:bg-muted flex items-center gap-1 rounded pr-2">
+      <div className={cn('hover:bg-muted flex items-center rounded pr-2', here && 'bg-muted')}>
         <button
           type="button"
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1 px-1 py-1 text-left text-sm"
+          aria-label={`${label} 펼치기`}
+          className="shrink-0 p-1.5"
           onClick={() => {
             if (!open) onOpen?.()
             setOpen(!open)
           }}
         >
-          {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-          <span className="truncate font-medium">{label}</span>
-          {count !== undefined && <span className="text-muted-foreground text-xs">{count}</span>}
+          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
-        {multi && all && all.length > 0 && (
+        <button
+          type="button"
+          aria-current={here || undefined}
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-sm"
+          onClick={() => onEnter(node)}
+        >
+          <span className={cn('truncate', here ? 'font-semibold' : 'font-medium')} title={label}>
+            {label}
+          </span>
+          <span className="text-muted-foreground text-xs">{count}</span>
+        </button>
+        {multi && (onAll || (all && all.length > 0)) && (
           <input
             type="checkbox"
             aria-label={`${label} 전체`}
             className="accent-primary size-4 shrink-0"
-            checked={inside === all.length}
-            ref={(node) => {
-              if (node) node.indeterminate = inside > 0 && inside < all.length
+            checked={!!all && inside === all.length}
+            ref={(box) => {
+              if (box) box.indeterminate = inside > 0 && inside < (all?.length ?? 0)
             }}
-            onChange={() => onPick(all, inside !== all.length)}
+            onChange={() => (all ? onPick(all, inside !== all.length) : onAll?.())}
           />
         )}
       </div>
@@ -187,63 +167,82 @@ function Branch({
   )
 }
 
-/** 분류 하나 아래의 재료. **펼칠 때 받는다** — 전부 받으면 재료가 수천 종이다. */
-function CategoryBranch({ item, ...pick }: PickProps & { item: Classification }) {
+/** 분류 하나 아래의 재료. **펼치거나 통째로 담을 때 받는다** — 전부 받으면 재료가 수천 종이다. */
+function CategoryBranch({ item, ...tree }: TreeProps & { item: Classification }) {
   const [rows, setRows] = useState<Named[] | null>(null)
   const [error, setError] = useState<Error | null>(null)
-  const load = () => {
-    if (rows) return
+  const load = async (): Promise<Named[]> => {
+    if (rows) return rows
     setError(null)
-    materialsApi
-      .list({ family: item.family, category: item.category, limit: MATERIAL_LIMIT })
-      .then((page) => setRows(page.items.map((one) => ({ id: one.id, name: one.record_name }))))
-      .catch((caught: unknown) =>
-        setError(caught instanceof Error ? caught : new Error('재료를 불러오지 못했습니다.'))
-      )
+    try {
+      const page = await materialsApi.list({
+        family: item.family,
+        category: item.category,
+        limit: MATERIAL_LIMIT,
+      })
+      const got = page.items.map((one) => ({ id: one.id, name: one.record_name }))
+      setRows(got)
+      return got
+    } catch (caught) {
+      setError(caught instanceof Error ? caught : new Error('재료를 불러오지 못했습니다.'))
+      return []
+    }
   }
   return (
-    <Branch
-      label={item.category}
-      count={item.count}
-      all={rows?.map((one) => one.id)}
-      onOpen={load}
-      {...pick}
-    >
-      {error && <ErrorNotice error={error} />}
-      {!rows && !error && <li className="text-muted-foreground px-2 py-1 text-sm">불러오는 중…</li>}
-      {rows?.map((one) => <Leaf key={one.id} item={one} {...pick} />)}
-      {rows && rows.length < item.count && (
-        <li className="text-muted-foreground px-2 py-1 text-xs">
-          앞의 {rows.length}종만 표시 — 나머지는 검색으로 찾으세요
+    <>
+      <Branch
+        node={['class', item.family, item.category]}
+        label={item.category}
+        count={item.count}
+        all={rows?.map((one) => one.id)}
+        onAll={() =>
+          void load().then((got) => got.length > 0 && tree.onPick(got.map((one) => one.id), true))
+        }
+        leafy
+        onOpen={() => void load()}
+        {...tree}
+      >
+        {!rows && !error && <li className="text-muted-foreground px-2 py-1 text-sm">불러오는 중…</li>}
+        {rows?.map((one) => <Leaf key={one.id} item={one} {...tree} />)}
+        {rows && rows.length < item.count && (
+          <li className="text-muted-foreground px-2 py-1 text-xs">
+            앞의 {rows.length}종만 표시 — 이름을 누르면 오른쪽에 전부 나옵니다
+          </li>
+        )}
+      </Branch>
+      {error && (
+        <li>
+          <ErrorNotice error={error} />
         </li>
       )}
-    </Branch>
+    </>
   )
 }
 
-function ClassTree({ items, ...pick }: PickProps & { items: Classification[] }) {
-  const families = new Map<string, Classification[]>()
-  for (const one of items) families.set(one.family, [...(families.get(one.family) ?? []), one])
+function ClassTree({ items, ...tree }: TreeProps & { items: Classification[] }) {
   return (
     <ul>
-      {[...families].map(([family, rows]) => (
+      {childrenOf(['class'], items, null).map((family) => (
         <Branch
-          key={family}
-          label={family}
-          count={rows.reduce((sum, one) => sum + one.count, 0)}
-          {...pick}
+          key={family.label}
+          node={family.at}
+          label={family.label}
+          count={family.count}
+          {...tree}
         >
-          {rows.map((one) => (
-            <CategoryBranch key={one.category} item={one} {...pick} />
-          ))}
+          {items
+            .filter((one) => one.family === family.at[1])
+            .map((one) => (
+              <CategoryBranch key={one.category} item={one} {...tree} />
+            ))}
         </Branch>
       ))}
     </ul>
   )
 }
 
-function ProductTree({ tree, ...pick }: PickProps & { tree: PartTree }) {
-  if (tree.products.length === 0)
+function ProductTree({ parts, ...tree }: TreeProps & { parts: PartTree }) {
+  if (parts.products.length === 0)
     return (
       <p className="text-muted-foreground px-2 py-4 text-sm">
         적용 부품이 등록된 재료가 없습니다. 재료 화면의 「적용 부품」 이나 BOM 가져오기로 넣으면 여기
@@ -252,33 +251,36 @@ function ProductTree({ tree, ...pick }: PickProps & { tree: PartTree }) {
     )
   return (
     <ul>
-      {tree.products.map((product) => {
-        const all = [...new Set(product.parts.flatMap((part) => part.materials.map((m) => m.id)))]
+      {parts.products.map((product) => {
+        const all = productMaterials(parts, product.product).map((one) => one.id)
         return (
           <Branch
             key={product.product}
-            label={product.product || '제품 미지정'}
+            node={['product', product.product]}
+            label={productLabel(product.product)}
             count={all.length}
             all={all}
-            {...pick}
+            {...tree}
           >
             {product.parts.map((part) => (
               <Branch
                 key={part.part}
-                label={[part.part || '부품명 없음', ...part.part_codes].join(' · ')}
+                node={['product', product.product, part.part]}
+                label={partLabel(part)}
                 count={part.materials.length}
                 all={part.materials.map((one) => one.id)}
-                {...pick}
+                leafy
+                {...tree}
               >
                 {part.materials.map((one) => (
-                  <Leaf key={one.id} item={one} {...pick} />
+                  <Leaf key={one.id} item={one} {...tree} />
                 ))}
               </Branch>
             ))}
           </Branch>
         )
       })}
-      {tree.truncated && (
+      {parts.truncated && (
         <li className="text-muted-foreground px-2 py-1 text-xs">
           부품 줄이 많아 일부만 표시 — 나머지는 검색으로 찾으세요
         </li>
@@ -287,33 +289,67 @@ function ProductTree({ tree, ...pick }: PickProps & { tree: PartTree }) {
   )
 }
 
-function Finder(pick: PickProps) {
-  const [by, setBy] = useState<'class' | 'product'>('class')
-  const classes = useResource(() => materialsApi.classifications(), [])
-  const parts = useResource(
-    () => (by === 'product' ? easyApi.partTree() : Promise.resolve(null)),
-    [by]
-  )
+/** 지금 어디에 들어와 있나 — 윗단계를 누르면 한 번에 거기로 — 와, 한 단계 더 들어갈 버튼. */
+function Drill({
+  at,
+  trail,
+  inner,
+  onEnter,
+}: {
+  at: string[]
+  trail: { at: string[]; label: string }[]
+  inner: Child[]
+  onEnter: (at: string[]) => void
+}) {
   return (
-    <Card>
-      <CardHeader className="flex items-center justify-between">
-        <CardTitle>찾아가기</CardTitle>
-        <Segmented
-          label="트리 기준"
-          value={by}
-          onChange={setBy}
-          options={[
-            { key: 'class', label: '재료 분류' },
-            { key: 'product', label: '제품 › 부품' },
-          ]}
-        />
-      </CardHeader>
-      <CardContent className="max-h-[32rem] overflow-y-auto">
-        <ErrorNotice error={by === 'class' ? classes.error : parts.error} />
-        {by === 'class' && classes.data && <ClassTree items={classes.data} {...pick} />}
-        {by === 'product' && parts.data && <ProductTree tree={parts.data} {...pick} />}
-      </CardContent>
-    </Card>
+    <>
+      {trail.length > 1 && (
+        <nav aria-label="고른 자리" className="mb-3 flex flex-wrap items-center gap-1 text-sm">
+          <Button
+            variant="outline"
+            size="lg"
+            className="mr-1"
+            onClick={() => onEnter(at.slice(0, -1))}
+          >
+            <ArrowUp />
+            위로
+          </Button>
+          {trail.map((one, i) => (
+            <Fragment key={one.at.join('\n')}>
+              {i > 0 && <ChevronRight className="text-muted-foreground size-4" />}
+              {i < trail.length - 1 ? (
+                <Button variant="ghost" size="lg" onClick={() => onEnter(one.at)}>
+                  {one.label}
+                </Button>
+              ) : (
+                <span aria-current="true" className="px-2.5 font-medium">
+                  {one.label}
+                </span>
+              )}
+            </Fragment>
+          ))}
+        </nav>
+      )}
+      {inner.length > 0 && (
+        <div
+          role="group"
+          aria-label="하위 분류"
+          className="mb-4 flex max-h-40 flex-wrap gap-2 overflow-y-auto"
+        >
+          {inner.map((one) => (
+            <Button
+              key={one.at.join('\n')}
+              variant="outline"
+              className="h-10 max-w-full px-3.5"
+              onClick={() => onEnter(one.at)}
+            >
+              <span className="truncate">{one.label}</span>
+              <span className="text-muted-foreground tabular-nums">{one.count}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -336,17 +372,39 @@ export function MaterialStep({
   useEffect(() => setText(flow.q), [flow.q])
   useEffect(() => {
     if (text.trim() === flow.q) return
-    const timer = setTimeout(() => go({ q: text.trim() }, true), 300)
+    // 검색은 늘 전체에서 — 분류 안에 든 채로 찾으면 다른 분류의 재료가 없는 것처럼 보인다.
+    const timer = setTimeout(() => go({ q: text.trim(), at: flow.at.slice(0, 1) }, true), 300)
     return () => clearTimeout(timer)
   })
 
-  const found = useResource(() => findMaterials(flow.q), [flow.q])
-  const hits = found.data?.hits ?? []
-  const states = useResource(
-    () => easyApi.readiness((found.data?.hits ?? []).map((one) => one.id)),
-    [found.data]
+  const by = flow.at[0] === 'product' ? 'product' : 'class'
+  const classes = useResource(() => materialsApi.classifications(), [])
+  const parts = useResource(
+    () => (by === 'product' ? easyApi.partTree() : Promise.resolve(null)),
+    [by]
   )
-  const stateOf = new Map((states.data ?? []).map((one) => [one.material_id, one]))
+  const listing = useRef<HTMLDivElement>(null)
+  const list = useMaterialList(flow, parts.data, listing)
+  const { hits, total, more } = list
+  const { states, error: stateError } = useReadiness(hits)
+  const end = useRef<HTMLDivElement>(null)
+  const rest = hits.length > 0 && list.next !== null
+  useNearEnd(end, hits.length, rest && !list.error, more)
+
+  const onEnter = (at: string[]) => {
+    setText('')
+    go({ at, q: '' })
+  }
+  // 이름을 붙이려고 윗단계의 버튼에서 찾는다 — 부품은 코드까지 붙은 이름이다.
+  const trail = flow.at.map((name, i) => {
+    const at = flow.at.slice(0, i + 1)
+    if (i === 0) return { at, label: '전체' }
+    const said = childrenOf(flow.at.slice(0, i), classes.data, parts.data).find(
+      (one) => one.at[i] === name
+    )
+    return { at, label: said?.label ?? name }
+  })
+  const inside = !flow.q && flow.at.length > 1
 
   const onPick = (ids: string[], on: boolean) => {
     if (!flow.multi) {
@@ -375,7 +433,29 @@ export function MaterialStep({
         />
       </div>
       <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <Finder {...pick} />
+        <Card className="lg:sticky lg:top-0">
+          <CardHeader className="flex items-center justify-between">
+            <CardTitle>찾아가기</CardTitle>
+            <Segmented
+              label="트리 기준"
+              value={by}
+              onChange={(key) => go({ at: [key] }, true)}
+              options={[
+                { key: 'class', label: '재료 분류' },
+                { key: 'product', label: '제품 › 부품' },
+              ]}
+            />
+          </CardHeader>
+          <CardContent className="max-h-[32rem] overflow-y-auto">
+            <ErrorNotice error={by === 'class' ? classes.error : parts.error} />
+            {by === 'class' && classes.data && (
+              <ClassTree items={classes.data} at={flow.at} onEnter={onEnter} {...pick} />
+            )}
+            {by === 'product' && parts.data && (
+              <ProductTree parts={parts.data} at={flow.at} onEnter={onEnter} {...pick} />
+            )}
+          </CardContent>
+        </Card>
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
@@ -425,13 +505,32 @@ export function MaterialStep({
             </Card>
           )}
 
-          <Card>
+          <Card ref={listing}>
             <CardHeader>
-              <CardTitle>{flow.q ? `「${flow.q}」 검색 결과` : '최근 등록 재료'}</CardTitle>
+              <CardTitle>
+                {flow.q
+                  ? `「${flow.q}」 검색 결과`
+                  : inside
+                    ? trail[trail.length - 1].label
+                    : '최근 등록 재료'}
+                {total !== null && (
+                  <span className="text-muted-foreground ml-2 text-sm font-normal">
+                    전체 {total.toLocaleString()}종
+                  </span>
+                )}
+              </CardTitle>
             </CardHeader>
-            <CardContent>
-              <ErrorNotice error={found.error ?? states.error} />
-              {found.data && hits.length === 0 && (
+            <CardContent className="min-h-96">
+              {!flow.q && (
+                <Drill
+                  at={flow.at}
+                  trail={trail}
+                  inner={childrenOf(flow.at, classes.data, parts.data)}
+                  onEnter={onEnter}
+                />
+              )}
+              <ErrorNotice error={stateError} />
+              {total !== null && hits.length === 0 && (
                 <EmptyState
                   title="맞는 재료가 없습니다"
                   hint="이름의 일부만 넣거나 왼쪽 트리에서 찾아보세요."
@@ -492,11 +591,11 @@ export function MaterialStep({
                         <TableCell>{one.group}</TableCell>
                         {purposes.map((purpose) => (
                           <TableCell key={purpose.key} className="text-center">
-                            {stateOf.has(one.id) && (
+                            {states.has(one.id) && (
                               <StateMark
                                 title={purpose.label}
                                 state={
-                                  (stateFor(stateOf.get(one.id), purpose.key)?.state ??
+                                  (stateFor(states.get(one.id), purpose.key)?.state ??
                                     'none') as State
                                 }
                               />
@@ -508,10 +607,20 @@ export function MaterialStep({
                   </TableBody>
                 </Table>
               )}
-              {found.data?.more && (
-                <p className="text-muted-foreground mt-3 text-sm">
-                  일부만 표시했습니다. 검색어를 더 넣으면 좁혀집니다.
-                </p>
+              <ErrorNotice error={list.error} className="mt-3" />
+              {total === null && !list.error && <Skeleton className="h-64 w-full" />}
+              {/* 내리면 저절로 이어진다. 버튼은 실패했을 때와 자동으로 못 잇는 브라우저의 길이다. */}
+              {(rest || list.error) && (
+                <div ref={end} className="flex items-center justify-center gap-3 py-4 text-sm">
+                  {total !== null && (
+                    <span className="text-muted-foreground tabular-nums">
+                      {hits.length.toLocaleString()} / {total.toLocaleString()}종
+                    </span>
+                  )}
+                  <Button variant="outline" size="lg" onClick={more}>
+                    {list.error ? '다시 시도' : '더 보기'}
+                  </Button>
+                </div>
               )}
               {hits.length > 0 && <StateLegend />}
             </CardContent>

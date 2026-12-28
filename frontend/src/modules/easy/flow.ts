@@ -19,6 +19,8 @@ export const STEP_LABELS: Record<Step, string> = {
 export interface Flow {
   step: Step
   q: string
+  /** 「찾아가기」 트리에서 들어간 자리 — `['class', 계열, 분류]` · `['product', 제품, 부품]`. 뒤는 비울 수 있다. */
+  at: string[]
   materials: string[]
   multi: boolean
   purpose: string
@@ -41,6 +43,7 @@ export function readFlow(params: URLSearchParams): Flow {
   return {
     step: STEPS.indexOf(asked) > STEPS.indexOf(furthest) ? furthest : asked,
     q: params.get('q') ?? '',
+    at: params.getAll('at').slice(0, 3),
     materials,
     multi: params.get('multi') === '1' || materials.length > 1,
     purpose,
@@ -54,6 +57,7 @@ export function flowParams(flow: Partial<Flow>): URLSearchParams {
   const params = new URLSearchParams()
   if (flow.step && flow.step !== 'material') params.set('step', flow.step)
   if (flow.q) params.set('q', flow.q)
+  for (const one of flow.at ?? []) params.append('at', one)
   if (flow.multi) params.set('multi', '1')
   if (flow.materials?.length) params.set('m', flow.materials.join(','))
   if (flow.purpose) params.set('purpose', flow.purpose)

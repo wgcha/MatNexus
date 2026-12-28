@@ -1384,6 +1384,8 @@ class PartFacetOut(BaseModel):
 class PartTreeMaterialOut(BaseModel):
     id: uuid.UUID
     name: str
+    family: str
+    category: str
 
 
 class PartTreePartOut(BaseModel):

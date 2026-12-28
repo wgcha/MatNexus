@@ -26284,6 +26284,14 @@
       },
       "PartTreeMaterialOut": {
         "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -26296,7 +26304,9 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "family",
+          "category"
         ],
         "title": "PartTreeMaterialOut",
         "type": "object"
