@@ -373,41 +373,10 @@ proc ::MatNexus::readers {} {
     return $out
 }
 
-# Radioss 파일을 HyperMesh 가 읽는 꼴로. 서버의 파일은 다른 덱이 #include 하는 것이라 버전과
-# 단위를 적는 `/BEGIN` 이 없고, HyperMesh 는 「not a correct Radioss Block File (file version
-# = 0)」 로 거절한다. 2026.1 에서 읽히는 것을 확인한 꼴(이슈 9)대로 바꾼다.
-#   - 머리 설명은 `##` 로 적는다.
-#   - `/UNIT/1` 은 주석으로 두고 같은 단위를 `/BEGIN` 에 적는다. 재료 줄 끝의 단위 번호(1)도
-#     가리킬 곳이 없어지므로 뗀다.
-# 물성값과 곡선 줄은 손대지 않는다.
-proc ::MatNexus::hypermesh_radioss {data} {
-    set lines [split $data \n]
-    set at [lsearch -exact $lines /UNIT/1]
-    set begins [lsearch -exact $lines /BEGIN]
-    if {$at < 0 || $begins >= 0 || [lindex $lines 0] ne "#RADIOSS STARTER"} {
-        error "받은 Radioss 파일의 머리가 예상과 다릅니다. MatNexus 관리자에게 알려 주세요."
-    }
-    # /UNIT/1 · 이름 · 칸 이름 · 단위 셋
-    set units [lindex $lines $at+3]
-    if {[llength [regexp -all -inline {\S+} $units]] != 3} {
-        error "받은 파일에서 단위계를 읽지 못했습니다."
-    }
-    set out [list "#RADIOSS STARTER"]
-    foreach line [lrange $lines 1 $at+3] {lappend out "##[string trimleft $line #]"}
-    lappend out /BEGIN "#Runname" MatNexus "#   Invers      Irun" "      2024         0" \
-        "#    Input_mass_unit   Input_length_unit     Input_time_unit" $units \
-        "#     Work_mass_unit    Work_length_unit      Work_time_unit" $units
-    foreach line [lrange $lines $at+4 end] {
-        lappend out [regsub {^(/(?:MAT/LAW\d+|HEAT/MAT)/\d+)/1$} $line {\1}]
-    }
-    return [join $out \n]
-}
-
 # 받은 파일을 모델로 읽힌다. 새로 생긴 재료의 번호들을 돌려준다. 하나도 안 생기면 오류다 -
 # 가져오기 명령은 못 읽은 파일에도 조용히 끝날 수 있다.
 proc ::MatNexus::import_deck {data solver format mid} {
     set readers [readers]
-    if {$solver eq "openradioss"} {set data [hypermesh_radioss $data]}
     set path [temp_path mnx_${mid}.[dict get $format extension]]
     set out [open $path wb]
     puts -nonewline $out $data
@@ -425,6 +394,10 @@ proc ::MatNexus::import_deck {data solver format mid} {
     foreach id [entity_ids mats] {if {$id ni $before} {lappend made $id}}
     note "import $reader $path mid=$mid -> [expr {$failed ? "error: $why" : "ok"}], new mats: $made"
     if {[llength $made] == 0} {
+        # 파일은 고치지 않는다 - 웹에서 받는 것과 달라진다. 까닭만 알린다(이슈 9).
+        if {$solver eq "openradioss" && ![regexp -line {^/BEGIN} $data]} {
+            error "HyperMesh 가 이 Radioss 파일을 읽지 못했습니다. 파일에 버전을 적는 /BEGIN 블록이 없습니다. MatNexus 의 Radioss 내보내기가 고쳐지면 등록할 수 있습니다."
+        }
         error "HyperMesh 가 이 파일에서 재료를 만들지 못했습니다[expr {$failed ? " ($why)" : ""}].\n파일 > 가져오기로 직접 읽어 보세요:\n$path"
     }
     if {!$failed} {file delete $path}

@@ -134,55 +134,6 @@ def test_HyperMesh_가_시스템_인코딩으로_읽는_파일은_ASCII_다() ->
         (HYPERMESH_DIR / name).read_bytes().decode("ascii")
 
 
-def assert_same_radioss(web: str, got: str) -> None:
-    """머리만 HyperMesh 가 읽는 꼴(이슈 9)이고, 재료 · 곡선 줄은 웹의 파일과 같다."""
-    head, body = web.split("/UNIT/1\n")
-    name, titles, units, rest = body.split("\n", 3)
-    comments = head.splitlines()[1:]
-    expected = [
-        "#RADIOSS STARTER",
-        *(f"##{line.lstrip('#')}" for line in [*comments, "/UNIT/1", name, titles, units]),
-        "/BEGIN",
-        "#Runname",
-        "MatNexus",
-        "#   Invers      Irun",
-        "      2024         0",
-        "#    Input_mass_unit   Input_length_unit     Input_time_unit",
-        units,
-        "#     Work_mass_unit    Work_length_unit      Work_time_unit",
-        units,
-    ]
-    assert got.splitlines()[: len(expected)] == expected
-    # 단위 블록이 없어졌으므로 그것을 가리키는 번호도 없다. 나머지는 한 글자도 안 다르다.
-    kept = got.splitlines()[len(expected) :]
-    changed = [
-        (old, new) for old, new in zip(rest.splitlines(), kept, strict=True) if old != new
-    ]
-    assert changed and all(
-        old == f"{new}/1" and old.startswith(("/MAT/", "/HEAT/MAT/")) for old, new in changed
-    )
-
-
-@needs_tcl
-def test_모든_Radioss_형식의_머리를_HyperMesh_꼴로_바꾼다(tmp_path: Path) -> None:
-    heads = ["/MAT/LAW1/7/1", "/MAT/LAW36/7/1", "/MAT/LAW42/7/1", "/HEAT/MAT/7/1"]
-    rows = [f"{unit:>20}" * 3 for unit in ("Mg", "kg")]
-    for index, (head, row) in enumerate((h, r) for h in heads for r in rows):
-        web = (
-            f"#RADIOSS STARTER\n# 재료 A\n/UNIT/1\nMNX\n#  MU_M\n{row}\n"
-            f"{head}\nA/1\n#  RHO_I\n 1.0\n/FUNCT/7\n 0 1\n/END\n"
-        )
-        source = tmp_path / f"{index}.rad"
-        source.write_bytes(web.encode())
-        got = tcl(
-            tmp_path,
-            f"set f [open {{{source.as_posix()}}} rb]\nset data [read $f]\nclose $f\n"
-            "fconfigure stdout -translation binary\n"
-            "puts -nonewline [::MatNexus::hypermesh_radioss $data]\n",
-        )
-        assert_same_radioss(web, got)
-
-
 @needs_tcl
 @pytest.mark.parametrize(
     ("profile", "solver", "key", "reader"),
@@ -232,11 +183,35 @@ close $f
         params={"format": key, "units": "mm_n_tonne", "mid": 9},
         headers=admin_headers,
     )
-    got = (tmp_path / "got.bin").read_bytes()
-    if solver == "openradioss":
-        assert_same_radioss(web.content.decode(), got.decode())
-        return
-    assert got == web.content
+    assert (tmp_path / "got.bin").read_bytes() == web.content
+
+
+@needs_tcl
+def test_BEGIN_없는_Radioss_파일은_고치지_않고_까닭을_알린다(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    address: str,
+    tmp_path: Path,
+) -> None:
+    """서버의 파일을 플러그인이 고치면 웹에서 받는 것과 달라진다(2026-12-28 사용자 결정)."""
+    make_card(db)
+    out = tcl(
+        tmp_path,
+        connect(address, token(client, admin_headers))
+        + """
+set ::hm::strict 1
+set ::hm::profile {RadiossBlock Radioss2026}
+set row [lindex [::MatNexus::search ""] 0]
+set format [lindex [::MatNexus::choices $row openradioss ""] 0]
+puts [catch {::MatNexus::register $row $format openradioss mm_n_tonne} why]
+puts $why
+puts [string equal [lindex $::hm::calls 0 1] [::MatNexus::deck $format mm_n_tonne 1]]
+""",
+    ).splitlines()
+    assert out[0] == "1"
+    assert "/BEGIN 블록이 없습니다" in out[1]
+    assert out[2] == "1"
 
 
 @needs_tcl
