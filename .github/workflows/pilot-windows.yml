@@ -3,7 +3,7 @@
 # 이 스크립트가 틀리면 운영 서비스 · DB 가 바뀐다. 그것은 읽어서는 안 보이므로, 배포 패키지로
 # 운영판을 진짜 설치하고(서비스 셋 · 감시 작업) 그 옆에 간이판을 깔아 앞뒤를 견준다.
 #
-# 통과하면 그 패키지와 스크립트를 `matnexus-pilot` 산출물로 남긴다 — 릴리스를 만들지 않고
+# 통과하면 그 패키지와 스크립트를 `matnexus-pilot-v<버전>-<날짜>-<시각>` 산출물로 남긴다 — 릴리스를 만들지 않고
 # 서버에 가져갈 꾸러미다.
 
 name: Pilot - Windows
@@ -53,7 +53,12 @@ jobs:
         run: pwsh -File .\scripts\ci\package_deploy.ps1
 
       - name: 꾸러미 만들기
+        id: bundle
         run: |
+          # 받은 압축파일 이름만 보고 어느 것인지 알게 — 버전과 한국 시각. 하루에 여러 번 만든다.
+          $version = (Get-Content frontend\package.json -Raw | ConvertFrom-Json).version
+          $stamp = [DateTime]::UtcNow.AddHours(9).ToString('yyyyMMdd-HHmm')
+          "name=matnexus-pilot-v$version-$stamp" >> $env:GITHUB_OUTPUT
           New-Item -ItemType Directory bundle | Out-Null
           Copy-Item deploy\deploy_package.zip, scripts\deploy\pilot.ps1, 'docs\간이 운영.md' bundle\
           Expand-Archive deploy\deploy_package.zip C:\tools\MatNexus -Force
@@ -196,7 +201,7 @@ jobs:
       - name: 꾸러미 올리기
         uses: actions/upload-artifact@v4
         with:
-          name: matnexus-pilot
+          name: ${{ steps.bundle.outputs.name }}
           path: bundle
           retention-days: 90
           compression-level: 0
