@@ -1,0 +1,170 @@
+# 간이 운영(scripts/deploy/pilot.ps1) — **운영판이 도는 서버에 한 벌을 더 띄워도 운영판이 그대로인가.**
+#
+# 이 스크립트가 틀리면 운영 서비스 · DB 가 바뀐다. 그것은 읽어서는 안 보이므로, 배포 패키지로
+# 운영판을 진짜 설치하고(서비스 셋 · 감시 작업) 그 옆에 간이판을 깔아 앞뒤를 견준다.
+#
+# 통과하면 그 패키지와 스크립트를 `matnexus-pilot` 산출물로 남긴다 — 릴리스를 만들지 않고
+# 서버에 가져갈 꾸러미다.
+
+name: Pilot - Windows
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/deploy/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/pilot-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  side-by-side:
+    name: 운영판 옆에 간이판 (설치 · 갱신 · 제거)
+    runs-on: windows-latest
+    defaults:
+      run:
+        # 운영 서버의 기본 셸이 Windows PowerShell 5.1 이다.
+        shell: powershell
+    env:
+      PROD: C:\Server\MatNexus
+      PILOT: C:\Server\MNX-UI
+      ADMIN_PASSWORD: pilot-ci-only-1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: '.python-version'
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: PostgreSQL 시작
+        run: |
+          $service = Get-Service -Name postgresql* | Select-Object -First 1
+          Set-Service -InputObject $service -StartupType Automatic
+          Start-Service -InputObject $service
+
+      - name: 패키지 생성
+        shell: pwsh
+        run: pwsh -File .\scripts\ci\package_deploy.ps1
+
+      - name: 꾸러미 만들기
+        run: |
+          New-Item -ItemType Directory bundle | Out-Null
+          Copy-Item deploy\deploy_package.zip, scripts\deploy\pilot.ps1, 'docs\간이 운영.md' bundle\
+          Expand-Archive deploy\deploy_package.zip C:\tools\MatNexus -Force
+
+      - name: 운영판 설치
+        run: |
+          $python = python -c "import sys; print(sys.executable)"
+          & C:\tools\MatNexus\install.ps1 -AppPath $env:PROD -DbPassword root -ZipPath bundle\deploy_package.zip `
+            -PythonExe $python -SkipPrecheck -NoPgvector
+          Push-Location "$env:PROD\backend"
+          & "${env:PROD}_venvs\backend\Scripts\python.exe" scripts\set_admin.py --email admin@matnexus.local `
+            --password $env:ADMIN_PASSWORD --no-force-change
+          Pop-Location
+          New-Item -ItemType Directory -Force "${env:PROD}_data\filestore\ci" | Out-Null
+          Set-Content "${env:PROD}_data\filestore\ci\sample.txt" 'production'
+
+      - name: 간이판을 옆에 깔고 견준다
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'root'
+          function Sql($db, $sql) { ((& "$env:PGBIN\psql.exe" -h localhost -U postgres -d $db -tAc $sql) -join "`n").Trim() }
+          function Must($ok, $what) { if (-not $ok) { throw "실패: $what" }; Write-Host "확인: $what" }
+          function Pilot { & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 @args | Out-Host; return $LASTEXITCODE }
+          function Login($port) {
+            $body = @{ email = 'admin@matnexus.local'; password = $env:ADMIN_PASSWORD } | ConvertTo-Json
+            Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/auth/login" -Method Post -Body $body -ContentType 'application/json' @script:jar
+          }
+          # 운영판의 것 전부 — 서비스가 가리키는 곳 · 프로세스 · 감시 작업 · .env · 스키마 · 자료.
+          function ProdState {
+            $state = foreach ($name in 'MatNexus', 'MatNexusWorker', 'MatNexusMcp') {
+              $p = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name\Parameters"
+              $s = Get-CimInstance Win32_Service -Filter "Name='$name'"
+              "$name|$($p.Application)|$($p.AppDirectory)|$($p.AppStdout)|$($s.State)|$($s.ProcessId)"
+            }
+            $state += (Get-ScheduledTask 'MatNexus-Watchdog').Actions[0].Arguments
+            $state += (Get-FileHash "$env:PROD\backend\.env").Hash
+            $state += Sql 'matnexus' 'select version_num from alembic_version'
+            $state += Sql 'matnexus' "select count(*) from users"
+            $state += Sql 'matnexus' 'select count(*) from workspaces'
+            $state += (Get-ChildItem "${env:PROD}_data\filestore" -Recurse -File | ForEach-Object { $_.FullName }) -join ','
+            $state -join "`n"
+          }
+          $script:jar = @{}
+          $before = ProdState
+          Write-Host $before
+
+          Must ((Pilot -AppPath "${env:PROD}-UI") -ne 0) '운영판과 겹치는 폴더는 거절한다'
+          Must ((Pilot -DbName matnexus) -ne 0) '운영 DB 이름은 거절한다'
+          Must ((Pilot -Port 8010) -ne 0) '운영 포트는 거절한다'
+          Must (-not (Test-Path $env:PILOT)) '거절하면 아무것도 안 만든다'
+          Must ((Pilot) -eq 0) '설치'
+          Must ((ProdState) -eq $before) '설치 뒤 운영판 그대로(프로세스도 안 내려갔다)'
+          Must ((Get-Content "${env:PILOT}_data\filestore\ci\sample.txt") -eq 'production') '파일스토어가 복사됐다'
+          foreach ($name in 'MatNexusPilot', 'MatNexusPilotWorker') {
+            $s = Get-CimInstance Win32_Service -Filter "Name='$name'"
+            Must ($s.State -eq 'Running' -and $s.StartMode -eq 'Auto') "$name 이 돌고 부팅 때 뜬다"
+          }
+          Must ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8020/easy).Content -match '<div id="root"') '간이판 화면이 열린다'
+
+          # 한 브라우저(쿠키 통 하나)로 둘 다 로그인해도 서로 안 풀린다.
+          $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $script:jar = @{ WebSession = $session }
+          $prodLogin = Login 8010
+          $pilotLogin = Login 8020
+          foreach ($port in 8010, 8020) {
+            $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/auth/refresh" -Method Post -WebSession $session
+            Must ($r.StatusCode -eq 200) "둘 다 로그인한 뒤에도 :$port 세션이 살아 있다"
+          }
+          $token = ($prodLogin.Content | ConvertFrom-Json).access_token
+          $code = 200
+          try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8020/api/auth/me -Headers @{ Authorization = "Bearer $token" } | Out-Null }
+          catch { $code = [int]$_.Exception.Response.StatusCode }
+          Must ($code -eq 401) '운영 토큰은 간이판에서 안 통한다'
+
+          # 간이판에 쌓인 것은 갱신해도 남고, 운영에는 안 간다.
+          Sql 'matnexus_pilot' 'create table ci_mark(x int)' | Out-Null
+          $secret = Select-String -Path "$env:PILOT\backend\.env" -Pattern '^JWT_SECRET=' | ForEach-Object { $_.Line }
+          Must ((Pilot) -eq 0) '새 패키지로 갱신'
+          Must ((Sql 'matnexus_pilot' "select to_regclass('ci_mark') is not null") -eq 't') '갱신해도 간이판 자료가 남는다'
+          Must ($secret -eq (Select-String -Path "$env:PILOT\backend\.env" -Pattern '^JWT_SECRET=' | ForEach-Object { $_.Line })) '갱신해도 비밀키가 그대로다'
+          Must ((Sql 'matnexus' "select to_regclass('ci_mark') is null") -eq 't') '운영 DB 에는 안 갔다'
+          Must ((Pilot -Action Refresh) -ne 0) '-Force 없는 자료 갱신은 거절한다'
+          Must ((Sql 'matnexus_pilot' "select to_regclass('ci_mark') is not null") -eq 't') '거절하면 자료가 남는다'
+          Must ((Pilot -Action Refresh -Force) -eq 0) '운영 자료 다시 뜨기'
+          Must ((Sql 'matnexus_pilot' "select to_regclass('ci_mark') is null") -eq 't') '운영 자료로 바뀌었다'
+
+      - name: 운영판을 갱신 배포해도 간이판이 그대로인가
+        run: |
+          $pilot = (Get-CimInstance Win32_Service -Filter "Name='MatNexusPilot'").ProcessId
+          & C:\tools\MatNexus\deploy.ps1 -AppPath $env:PROD -ZipPath bundle\deploy_package.zip -PythonExe (python -c "import sys; print(sys.executable)")
+          if ((Get-CimInstance Win32_Service -Filter "Name='MatNexusPilot'").ProcessId -ne $pilot) { throw '운영 배포가 간이판을 건드렸다' }
+          foreach ($port in 8010, 8020) { Invoke-RestMethod "http://127.0.0.1:$port/api/health" | Out-Host }
+          exit 0
+
+      - name: 제거
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 -Action Uninstall
+          if ($LASTEXITCODE -ne 0) { throw '제거 실패' }
+          if (Get-Service MatNexusPilot* -ErrorAction SilentlyContinue) { throw '간이판 서비스가 남았다' }
+          if ((Get-Service MatNexus, MatNexusWorker, MatNexusMcp | Where-Object Status -ne 'Running')) { throw '운영 서비스가 멈췄다' }
+          Invoke-RestMethod http://127.0.0.1:8010/api/health | Out-Host
+
+      - name: 로그
+        if: failure()
+        run: |
+          Get-ChildItem C:\Server\*_data\logs\*.log | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }
+
+      - name: 꾸러미 올리기
+        uses: actions/upload-artifact@v4
+        with:
+          name: matnexus-pilot
+          path: bundle
+          retention-days: 90
+          compression-level: 0
