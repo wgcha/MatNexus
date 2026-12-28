@@ -373,10 +373,31 @@ proc ::MatNexus::readers {} {
     return $out
 }
 
+# Radioss 파일은 다른 덱이 #include 하는 꼴이라 `/BEGIN` 이 없다. HyperMesh 는 거기서 Radioss
+# 버전을 읽으므로, 없으면 「not a correct Radioss Block File (file version = 0)」 로 거절한다.
+# 첫 줄 뒤에 그 블록만 끼운다. 단위는 파일의 /UNIT/1 과 같게 적어 값이 환산되지 않는다.
+proc ::MatNexus::with_begin {data} {
+    if {[regexp -line {^/BEGIN} $data]} {return $data}
+    if {![regexp {/UNIT/1\r?\n[^\n]*\n(?:#[^\n]*\n)*\s*(\S+)\s+(\S+)\s+(\S+)} $data -> mass length time]} {
+        error "받은 파일에서 단위계를 읽지 못했습니다."
+    }
+    # 버전은 지금 프로파일의 것("RadiossBlock Radioss2026"). 연도가 아니면 지원하는 가장 낮은 판.
+    set version 2024
+    catch {regexp -nocase {radioss(20\d\d)} [hm_framework getuserprofile] -> version}
+    set units [format %20s%20s%20s $mass $length $time]
+    set begin "/BEGIN\nmatnexus\n[format %10d%10d $version 0]\n$units\n$units\n"
+    if {![regexp -indices {\A#RADIOSS STARTER[^\n]*\n} $data first]} {
+        return "#RADIOSS STARTER\n$begin$data"
+    }
+    set at [lindex $first 1]
+    return "[string range $data 0 $at]$begin[string range $data $at+1 end]"
+}
+
 # 받은 파일을 모델로 읽힌다. 새로 생긴 재료의 번호들을 돌려준다. 하나도 안 생기면 오류다 -
 # 가져오기 명령은 못 읽은 파일에도 조용히 끝날 수 있다.
 proc ::MatNexus::import_deck {data solver format mid} {
     set readers [readers]
+    if {$solver eq "openradioss"} {set data [with_begin $data]}
     set path [temp_path mnx_${mid}.[dict get $format extension]]
     set out [open $path wb]
     puts -nonewline $out $data
