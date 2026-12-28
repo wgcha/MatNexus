@@ -25,8 +25,9 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        # 운영 서버의 기본 셸이 Windows PowerShell 5.1 이다.
-        shell: powershell
+        # 스텝은 pwsh 로 돌고, **배포 스크립트만 운영 서버의 기본 셸(Windows PowerShell 5.1)로 부른다.**
+        # 스텝까지 5.1 로 돌리면 러너가 BOM 없이 쓴 한글이 깨진다(2026-12-28 첫 실행이 거기서 멈췄다).
+        shell: pwsh
     env:
       PROD: C:\Server\MatNexus
       PILOT: C:\Server\MNX-UI
@@ -49,7 +50,6 @@ jobs:
           Start-Service -InputObject $service
 
       - name: 패키지 생성
-        shell: pwsh
         run: pwsh -File .\scripts\ci\package_deploy.ps1
 
       - name: 꾸러미 만들기
@@ -61,8 +61,9 @@ jobs:
       - name: 운영판 설치
         run: |
           $python = python -c "import sys; print(sys.executable)"
-          & C:\tools\MatNexus\install.ps1 -AppPath $env:PROD -DbPassword root -ZipPath bundle\deploy_package.zip `
+          & powershell -NoProfile -ExecutionPolicy Bypass -File C:\tools\MatNexus\install.ps1 -AppPath $env:PROD -DbPassword root -ZipPath bundle\deploy_package.zip `
             -PythonExe $python -SkipPrecheck -NoPgvector
+          if ($LASTEXITCODE -ne 0) { throw '운영판 설치 실패' }
           Push-Location "$env:PROD\backend"
           & "${env:PROD}_venvs\backend\Scripts\python.exe" scripts\set_admin.py --email admin@matnexus.local `
             --password $env:ADMIN_PASSWORD --no-force-change
@@ -143,7 +144,8 @@ jobs:
       - name: 운영판을 갱신 배포해도 간이판이 그대로인가
         run: |
           $pilot = (Get-CimInstance Win32_Service -Filter "Name='MatNexusPilot'").ProcessId
-          & C:\tools\MatNexus\deploy.ps1 -AppPath $env:PROD -ZipPath bundle\deploy_package.zip -PythonExe (python -c "import sys; print(sys.executable)")
+          & powershell -NoProfile -ExecutionPolicy Bypass -File C:\tools\MatNexus\deploy.ps1 -AppPath $env:PROD -ZipPath bundle\deploy_package.zip -PythonExe (python -c "import sys; print(sys.executable)")
+          if ($LASTEXITCODE -ne 0) { throw '운영 배포 실패' }
           if ((Get-CimInstance Win32_Service -Filter "Name='MatNexusPilot'").ProcessId -ne $pilot) { throw '운영 배포가 간이판을 건드렸다' }
           foreach ($port in 8010, 8020) { Invoke-RestMethod "http://127.0.0.1:$port/api/health" | Out-Host }
           exit 0
@@ -159,7 +161,7 @@ jobs:
       - name: 로그
         if: failure()
         run: |
-          Get-ChildItem C:\Server\*_data\logs\*.log | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }
+          Get-ChildItem C:\Server\*_data\logs\*.log -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }
 
       - name: 꾸러미 올리기
         uses: actions/upload-artifact@v4
