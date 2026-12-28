@@ -24560,6 +24560,8 @@ export interface components {
             label: string;
             /** Left Out */
             left_out: number;
+            /** Linear Only */
+            linear_only: boolean;
             /** Min Runs */
             min_runs: number;
             /** Reason */

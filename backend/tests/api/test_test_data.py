@@ -298,12 +298,17 @@ def test_굽힘은_등가_탄성으로_평균만_낸다(
         {"flexural_strain": STRAIN, "flexural_stress": BASE},
         [{"key": "flexural_modulus", "value": 3e9, "si_unit": "Pa"}],
     )
-    source = _look(client, admin_headers, material)["sources"][0]
+    body = _look(client, admin_headers, material)
+    source = body["sources"][0]
     assert source["key"] == "flexural" and source["min_runs"] == 2
+    # 소성이 있어야 하는 목적에서는 채택돼 있어도 저절로 고르지 않는다. 고유진동수에는 쓴다.
+    assert source["linear_only"] and body["default"] is None and body["recommended"] == "card"
+    assert _look(client, admin_headers, material, "vibration")["default"] is not None
     assert [one["key"] for one in source["stats"]] == ["mean"]
     made = _make(client, admin_headers, material, runs, test_type_key="flexural")
     assert made.status_code == 201, made.text
     assert made.json()["blocks"]["elastic"]["values"]["youngs_modulus"] == pytest.approx(3e9)
+    assert "table" not in made.json()["blocks"]
     again = _make(client, admin_headers, material, runs, test_type_key="flexural")
     assert again.json()["id"] == made.json()["id"]
     assert db.scalar(select(func.count()).select_from(GroupResult)) == 1

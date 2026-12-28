@@ -49,6 +49,7 @@ const DATA: TestData = {
       key: 'flexural',
       label: '굽힘',
       reason: null,
+      linear_only: true,
       stats: STATS.slice(0, 1),
       min_runs: 2,
       left_out: 0,
@@ -59,6 +60,7 @@ const DATA: TestData = {
       key: 'tensile',
       label: '인장',
       reason: null,
+      linear_only: false,
       stats: STATS,
       min_runs: 1,
       left_out: 1,
@@ -69,6 +71,7 @@ const DATA: TestData = {
       key: 'shear',
       label: '전단',
       reason: '처리해서 채택한 결과가 없습니다.',
+      linear_only: false,
       stats: [],
       min_runs: 1,
       left_out: 2,
@@ -168,8 +171,12 @@ describe('재료 하나', () => {
 
   it('원천을 바꾸면 그 원천의 최신 묶음이 서고, 못 만드는 원천은 까닭을 말한다', async () => {
     page(ONE)
-    fireEvent.click(await screen.findByRole('button', { name: '굽힘' }))
+    const bend = await screen.findByRole('button', { name: '굽힘' })
+    expect(screen.queryByText(/선형 탄성 전용/)).toBeNull()
+    fireEvent.click(bend)
     expect(screen.getByText(/평균으로만/)).toBeInTheDocument()
+    // 소성이 없다는 것은 카드를 만들기 전에 말한다.
+    expect(screen.getByText(/선형 탄성 전용/)).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('시험 f1'))
     expect(screen.getByRole('button', { name: '다음' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: '전단' }))

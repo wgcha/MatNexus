@@ -51,6 +51,8 @@ class PurposeDef(BaseModel):
     hint: str
     models: str
     basic_note: str
+    plastic: bool = False
+    """소성이 있어야 하는 목적 — 탄성만 나오는 시험을 저절로 고르지 않는다."""
     unsupported: list[str] = Field(default_factory=list)
     compare: list[str] = Field(default_factory=list)
     """대체 재료를 고를 때 견주는 물성(`load_properties` 의 key)."""
@@ -90,6 +92,8 @@ def load_first_blocks() -> dict[str, list[str]]:
 class GroupRoute(BaseModel):
     plugin: str
     families: list[str] = Field(default_factory=list)
+    linear_only: bool = False
+    """탄성계수만 나온다(굽힘 등가 E) — 소성은 없다."""
 
 
 class TestDataRules(BaseModel):

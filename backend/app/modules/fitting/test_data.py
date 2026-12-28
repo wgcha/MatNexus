@@ -89,6 +89,8 @@ class Method:
     families: tuple[str, ...] = ()
     """`hyperelastic` 이면 견줄 식."""
     plugin: str = ""
+    linear_only: bool = False
+    """탄성계수만 나온다 — 소성이 없다."""
 
     def takes(self, one: Candidate) -> bool:
         return one.columns.issuperset(self.columns) and one.scalars.issuperset(self.scalars)
@@ -169,6 +171,7 @@ def method_of(
             columns=tuple(str(one) for one in needs.get("columns") or ()),
             scalars=tuple(str(one) for one in needs.get("values") or ()),
             plugin=rule.plugin,
+            linear_only=rule.linear_only,
         )
     found: list[Method] = []
     if grouped is not None and "foam_curve" in first:
@@ -334,9 +337,17 @@ def default_of(source: Source) -> tuple[Branch, Bundle] | None:
     )
 
 
-def default_source(sources: Sequence[Source]) -> Source | None:
-    """기본 원천 — 채택한 시험이 있는 것 먼저, 그 안에서 인장 먼저."""
-    found = [(one, default_of(one)) for one in sources if one.method]
+def default_source(sources: Sequence[Source], purpose: purposes.PurposeDef) -> Source | None:
+    """기본 원천 — 채택한 시험이 있는 것 먼저, 그 안에서 인장 먼저.
+
+    소성이 있어야 하는 목적이면 탄성만 나오는 원천(굽힘)은 채택돼 있어도 저절로 고르지 않는다 —
+    인장이 채택 전이라는 까닭으로 소성 없는 카드가 기본이 됐다(2026-12-28 사용자 지적).
+    """
+    found = [
+        (one, default_of(one))
+        for one in sources
+        if one.method and not (purpose.plastic and one.method.linear_only)
+    ]
     able = [one for one, pick in found if pick and pick[1].adopted] or [
         one for one, pick in found if pick
     ]

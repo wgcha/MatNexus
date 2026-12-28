@@ -171,6 +171,15 @@ function TestPicker({
         </div>
       ) : (
         <>
+          {source.linear_only && (
+            <p
+              role="note"
+              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+            >
+              <span className="font-medium">선형 탄성 전용 · 소성 없음.</span> {source.label}으로는
+              탄성계수만 나옵니다. 항복 이후까지 풀려면 인장시험이 필요합니다.
+            </p>
+          )}
           {source.branches.length > 1 && (
             <div className="max-w-sm space-y-1.5">
               <Label htmlFor="easy-branch">방향 · 온도</Label>
@@ -451,7 +460,11 @@ function ManyMaterials({
         const data = await easyApi.testData(row.material_id, purpose.key)
         const choice = defaultChoice(data)
         if (!choice) {
-          missed.push({ id: row.material_id, lines: [`${row.material_name} — 카드로 만들 시험이 없습니다`] })
+          const linear = data.sources.find((one) => one.linear_only)
+          const why = linear
+            ? `${linear.label}만 있습니다(선형 탄성 전용, 소성 없음)`
+            : '카드로 만들 시험이 없습니다'
+          missed.push({ id: row.material_id, lines: [`${row.material_name} — ${why}`] })
           continue
         }
         cards = [...cards, (await easyApi.cardFromTests(pickOf(data, choice, row.material_id))).id]

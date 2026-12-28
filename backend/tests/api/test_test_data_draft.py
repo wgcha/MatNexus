@@ -20,7 +20,7 @@ from test_bend_compress_api import _import, _zwick_flexural
 from test_bend_compress_api import _runs as _bend
 from test_bend_compress_api import seeded as seeded
 from test_fitting_basis import _material, _runs
-from test_test_data import _look, _make, _ready, _set, _static
+from test_test_data import _look, _make, _ready, _set, _static, _switch
 
 from app.modules.materials.models import Material, Specimen
 from app.modules.processing.models import ProcessingResult
@@ -216,6 +216,27 @@ def test_채택한_시험이_있으면_그것이_기본이고_채택_전_시험�
     assert mixed.status_code == 201, mixed.text
     assert len(mixed.json()["source"]["unadopted"]) == 1
     assert _adopted(db, new) == [None, None]
+
+
+def test_채택한_굽힘이_있어도_소성이_필요하면_채택_전_인장이_기본이다(
+    client: TestClient,
+    admin_headers: Headers,
+    db: Session,
+    steel: tuple[str, list[str], list[str]],
+) -> None:
+    material, old, new = steel
+    _switch(
+        db,
+        [run.record_name for run in db.scalars(select(TestRun)) if str(run.id) in old],
+        "flexural",
+        {"flexural_strain": np.linspace(0, 0.01, 20), "flexural_stress": np.arange(20.0)},
+        [{"key": "flexural_modulus", "value": 3e9, "si_unit": "Pa"}],
+    )
+    _draft(db, new)
+    assert _look(client, admin_headers, material)["default"]["source"] == "tensile"
+    assert (
+        _look(client, admin_headers, material, "vibration")["default"]["source"] == "flexural"
+    )
 
 
 def test_기본_처리로_안_되는_시험은_까닭을_말한다(

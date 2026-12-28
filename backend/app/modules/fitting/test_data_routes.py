@@ -88,6 +88,8 @@ class TestDataSourceOut(BaseModel):
     label: str
     reason: str | None
     """비어 있지 않으면 이 원천으로는 카드를 못 만든다 — 그 까닭."""
+    linear_only: bool
+    """탄성계수만 나온다 — 소성이 없다. 고르기 전에 화면이 말한다."""
     stats: list[TestDataStatOut]
     min_runs: int
     branches: list[TestDataBranchOut]
@@ -218,7 +220,7 @@ def test_data_of(
 
     row = purpose_readiness(PurposeReadinessRequest(material_ids=[material.id]), user, db)[0]
     card, full = _used_card(db, row, purpose)
-    chosen = test_data.default_source(sources)
+    chosen = test_data.default_source(sources, wanted)
     default: TestDataDefaultOut | None = None
     looked = False
     if chosen is not None:
@@ -257,6 +259,7 @@ def test_data_of(
                 key=one.key,
                 label=one.label,
                 reason=one.reason,
+                linear_only=one.method is not None and one.method.linear_only,
                 stats=_stats(one.method),
                 min_runs=_min_runs(one.method),
                 left_out=one.left_out,

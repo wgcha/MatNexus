@@ -39417,6 +39417,10 @@
             "title": "Left Out",
             "type": "integer"
           },
+          "linear_only": {
+            "title": "Linear Only",
+            "type": "boolean"
+          },
           "min_runs": {
             "title": "Min Runs",
             "type": "integer"
@@ -39448,6 +39452,7 @@
           "key",
           "label",
           "reason",
+          "linear_only",
           "stats",
           "min_runs",
           "branches",

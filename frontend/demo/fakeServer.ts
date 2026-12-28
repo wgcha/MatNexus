@@ -110,10 +110,12 @@ const stops = (kind: string, orientation: string) => kind === 'tensile' && orien
 function markDrafts(data: Recorded) {
   for (const [path, body] of Object.entries(data.get)) {
     if (!path.startsWith('/fitting/test-data?')) continue
-    for (const source of (body as Schemas['TestDataOut']).sources)
+    for (const source of (body as Schemas['TestDataOut']).sources) {
+      source.linear_only = source.key === 'flexural'
       for (const branch of source.branches)
         for (const run of branch.bundles.flatMap((one) => one.runs))
           run.adopted = !passes(source.key) && !stops(source.key, branch.orientation)
+    }
   }
   for (const { pick, card, row } of data.testCards) {
     if (!passes(pick.test_type_key)) continue
