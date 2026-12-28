@@ -40,8 +40,11 @@ const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const refuse = (status: number, message: string) =>
-  json({ error: { code: 'MNX-DEMO-0001', message, request_id: 'demo' } }, status)
+const refuse = (
+  status: number,
+  message: string,
+  { code = 'MNX-DEMO-0001', details = {} }: { code?: string; details?: Record<string, unknown> } = {}
+) => json({ error: { code, message, request_id: 'demo', details } }, status)
 
 const isRefused = (value: unknown): value is Refused =>
   typeof value === 'object' && value !== null && 'refused' in value
@@ -97,7 +100,37 @@ export function combine(texts: string[], family: string): string {
   return `${bodies.map((lines) => lines.join('\n')).join('\n')}\n`
 }
 
+/**
+ * 「채택 전」 시험을 만든다(ADR 0105) — 녹화한 시험은 모두 채택돼 있어 그 흐름을 볼 수 없다.
+ * 굽힘은 기본 처리로 카드가 되고, TD 인장은 담당자가 볼 것(녹화된 경고)이 나와 요청으로 넘어간다.
+ */
+const passes = (kind: string) => kind === 'flexural'
+const stops = (kind: string, orientation: string) => kind === 'tensile' && orientation === 'TD'
+
+function markDrafts(data: Recorded) {
+  for (const [path, body] of Object.entries(data.get)) {
+    if (!path.startsWith('/fitting/test-data?')) continue
+    for (const source of (body as Schemas['TestDataOut']).sources)
+      for (const branch of source.branches)
+        for (const run of branch.bundles.flatMap((one) => one.runs))
+          run.adopted = !passes(source.key) && !stops(source.key, branch.orientation)
+  }
+  for (const { pick, card, row } of data.testCards) {
+    if (!passes(pick.test_type_key)) continue
+    const count = pick.test_run_ids.length
+    const label = card.label.replace(/(\d+건)$/, `$1(채택 전 ${count}건)`)
+    const names = card.source.record_names
+    const saved = data.get[`/fitting/cards/${card.id}`] as typeof card | undefined
+    for (const one of [card, saved ?? card]) {
+      one.label = label
+      one.source = { ...one.source, unadopted: names }
+    }
+    if (row.chosen) row.chosen.label = label
+  }
+}
+
 export function createServer(data: Recorded) {
+  markDrafts(data)
   const commissions = Object.entries(data.get)
     .filter(([path]) => /^\/commissions\/[0-9a-f-]{36}$/.test(path))
     .map(([, body]) => structuredClone(body) as Commission)
@@ -309,6 +342,14 @@ export function createServer(data: Recorded) {
       const key = (one: Schemas['TestDataCardIn']) =>
         [one.material_id, one.stat, ...one.test_run_ids.toSorted()].join()
       const made = data.testCards.find((one) => key(one.pick) === key(pick))
+      if (made && stops(pick.test_type_key, pick.orientation)) {
+        const found = made.card.source.warnings as { record_name: string; label: string; message: string }[]
+        const reasons = found.map((one) => `${one.record_name} — ${one.label}: ${one.message}`)
+        return refuse(422, `기본 처리에서 담당자가 볼 것이 ${reasons.length}건 나와 카드를 만들지 않았습니다.`, {
+          code: 'MNX-FITTING-0058',
+          details: { reasons },
+        })
+      }
       return made
         ? json(made.card, 201)
         : refuse(422, '데모판에는 시험일 묶음을 통째로 고른 카드만 담겨 있습니다. 시험을 섞는 것은 설치판에서 됩니다.')

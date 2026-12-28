@@ -2,6 +2,9 @@
 
 GET  /fitting/test-data          재료의 원천 · 묶음 · 기본 선택 · 더 새로운 시험
 POST /fitting/test-data/card     고른 시험 + 평균/하위/상위 → 초안 카드(있으면 그 카드)
+
+채택한 결과가 없는 시험은 카드를 만들 때 기본 처리를 돌린다(ADR 0105). 볼 것이 있으면 카드 대신
+까닭을 준다 — 화면이 그것으로 요청서를 채운다.
 """
 
 from __future__ import annotations
@@ -37,8 +40,10 @@ from app.modules.fitting.schemas import (
     PropertyCardSaveRequest,
 )
 from app.modules.grouping import services as grouping_services
+from app.modules.processing import default_run
 from app.modules.statistics import services as statistics_services
 from app.modules.tests.models import TestRun
+from app.shared import permissions
 from app.shared.auth import current_user
 from app.shared.errors import AppError, NotFound
 from matcore import cards, fitting, registry, statistics
@@ -53,6 +58,8 @@ class TestDataRunOut(BaseModel):
     id: uuid.UUID
     code: str
     name: str
+    adopted: bool
+    """채택한 결과가 있나. 아니면 카드를 만들 때 기본 처리를 돌린다."""
 
 
 class TestDataBundleOut(BaseModel):
@@ -87,7 +94,7 @@ class TestDataSourceOut(BaseModel):
     start: int
     """이 원천을 고르면 먼저 설 갈래(`branches` 의 자리) — 상온이 있으면 상온."""
     left_out: int
-    """못 쓰는 시험 수 — 채택한 결과가 없거나 필요한 곡선 · 값이 없다."""
+    """못 쓰는 시험 수 — 필요한 곡선 · 값이 없거나(기본 처리로도 안 나오거나) 보류 중이다."""
 
 
 class TestDataDefaultOut(BaseModel):
@@ -181,13 +188,14 @@ def _newer(
                 or not test_data.is_room(branch.group.temperature_k)
             ):
                 continue
-            fresh = [one for one in branch.bundles if one.day > last]
+            # 채택 전 시험은 세지 않는다 — 확정 카드를 바꿀 만한지 아직 아무도 안 봤다.
+            fresh = [one for one in branch.bundles if one.day > last and one.adopted]
             if fresh:
                 return TestDataNewerOut(
                     card_code=card.code,
                     card_day=last,
                     day=fresh[0].day,
-                    count=sum(len(one.members) for one in fresh),
+                    count=sum(len(one.adopted) for one in fresh),
                 )
     return None
 
@@ -206,12 +214,13 @@ def test_data_of(
     if wanted is None:
         raise NotFound("MNX-FITTING-0056", "그런 사용목적이 없습니다.")
     material, groups = statistics_services.groups_for_material(db, user, material_id)
-    sources = test_data.sources_of(material, groups)
+    sources = test_data.sources_of(db, material, groups)
 
     row = purpose_readiness(PurposeReadinessRequest(material_ids=[material.id]), user, db)[0]
     card, full = _used_card(db, row, purpose)
     chosen = test_data.default_source(sources)
     default: TestDataDefaultOut | None = None
+    looked = False
     if chosen is not None:
         found = test_data.default_of(chosen)
         assert found is not None
@@ -220,11 +229,13 @@ def test_data_of(
             branch=chosen.branches.index(found[0]),
             bundle=found[0].bundles.index(found[1]),
         )
+        looked = bool(found[1].adopted)
     # 초안은 최신 시험에 자리를 내준다 — 다만 시험 하나로는 못 만드는 카드(속도별 소성 …)를
-    # 모자란 카드로 바꾸지는 않는다.
+    # 모자란 카드로 바꾸지는 않는다. 채택 전 시험에도 안 내준다.
     targets = {one.key: one for one in renderers.all_renderers(db)}
     keep = card is not None and (
         card.status == "published"
+        or not looked
         or (
             full
             and chosen is not None
@@ -265,6 +276,7 @@ def test_data_of(
                                         id=member.run.id,
                                         code=member.run.code,
                                         name=member.run.record_name,
+                                        adopted=member.adopted is not None,
                                     )
                                     for member in bundle.members
                                 ],
@@ -280,6 +292,35 @@ def test_data_of(
     )
 
 
+def _processed(
+    db: Session,
+    user: User,
+    test_type_key: str,
+    method: test_data.Method,
+    members: list[test_data.Candidate],
+) -> dict[uuid.UUID, uuid.UUID]:
+    """채택 전 시험을 기본 처리해 `시험 → 결과` 로 준다. 볼 것이 있으면 거절한다."""
+    tried = [
+        default_run.attempt(db, permissions.get_run(db, user, one.run.id), test_type_key)
+        for one in members
+        if one.adopted is None
+    ]
+    reasons: list[str] = []
+    for one in tried:
+        problems = one.problems
+        if not problems and not method.takes(test_data.computed(one)):
+            problems = ["기본 처리로 카드에 쓸 곡선 · 값이 다 나오지 않았습니다."]
+        reasons += [f"{one.run.record_name} — {problem}" for problem in problems]
+    if reasons:
+        raise AppError(
+            "MNX-FITTING-0058",
+            f"기본 처리에서 담당자가 볼 것이 {len(reasons)}건 나와 카드를 만들지 않았습니다.",
+            status=422,
+            details={"reasons": reasons},
+        )
+    return {one.run.id: default_run.store(db, user, one).id for one in tried}
+
+
 @router.post("/test-data/card", response_model=PropertyCardOut, status_code=201)
 def create_test_data_card(
     payload: TestDataCardIn,
@@ -287,7 +328,10 @@ def create_test_data_card(
     db: Session = Depends(get_db),
 ) -> PropertyCardOut:
     """고른 시험으로 초안 카드를 만든다. **같은 선택 · 같은 값의 카드가 있으면 그것을 준다** —
-    같은 단추를 누를 때마다 초안이 쌓이지 않게."""
+    같은 단추를 누를 때마다 초안이 쌓이지 않게.
+
+    채택 전 시험은 여기서 기본 처리를 돌린다. **경고나 실패한 단계가 하나라도 있으면 아무것도
+    저장하지 않고** `MNX-FITTING-0058` 로 까닭(`details.reasons`)을 준다."""
     cards.load_builtin()
     fitting.load_builtin()
     material, groups = statistics_services.groups_for_material(db, user, payload.material_id)
@@ -297,25 +341,28 @@ def create_test_data_card(
     if group is None:
         raise NotFound("MNX-FITTING-0001", "그 묶음을 찾을 수 없습니다.")
     wanted = set(payload.test_run_ids)
-    members = [one for one in group.members if one.run.id in wanted]
     # 길은 원천 전체로 정한다 — 고른 시험만 보면 화면이 말한 길과 달라질 수 있다.
-    method = test_data.method_of(
-        material,
-        payload.test_type_key,
-        [
-            member
-            for one in groups
-            if one.test_type.key == payload.test_type_key
-            for member in one.members
-        ],
+    source = next(
+        one
+        for one in test_data.sources_of(db, material, groups)
+        if one.key == payload.test_type_key
     )
+    method = source.method
+    members = [
+        one
+        for branch in source.branches
+        if branch.group is group
+        for bundle in branch.bundles
+        for one in bundle.members
+        if one.run.id in wanted
+    ]
     if method is None:
         raise AppError(
             "MNX-FITTING-0057",
             "이 시험의 결과로는 아직 카드를 자동으로 만들지 못합니다.",
             status=422,
         )
-    if len(members) != len(wanted) or not all(method.takes(one) for one in members):
+    if len(members) != len(wanted):
         raise AppError(
             "MNX-FITTING-0057",
             "고른 시험 중 지금은 쓸 수 없는 것이 있습니다(채택이 바뀌었거나 필요한 결과가 "
@@ -329,21 +376,30 @@ def create_test_data_card(
             status=422,
         )
 
+    results = _processed(db, user, payload.test_type_key, method, members)
     runs = [one.run for one in members]
     selection = test_data.as_dict(
-        group, runs, [str(one.result.id) for one in members], payload.stat
+        group,
+        runs,
+        [str(one.adopted.id if one.adopted else results[one.run.id]) for one in members],
+        payload.stat,
+        len(results),
     )
     label = " · ".join(
         [
             f"{group.test_type.label} {selection['days']}",
             f"{group.orientation} {test_data.temperature_text(group.temperature_k)}",
             str(selection["stat_label"]),
-            f"{len(runs)}건",
+            f"{len(runs)}건" + (f"(채택 전 {len(results)}건)" if results else ""),
         ]
     )[:120]
     if method.route == "group":
         row = grouping_services.create(
-            db, user, plugin_id=method.plugin, run_ids=[one.id for one in runs]
+            db,
+            user,
+            plugin_id=method.plugin,
+            run_ids=[one.id for one in runs],
+            results=results,
         )
         item = build_card_from_group(
             db, user, GroupCardSaveRequest(group_result_id=row.id, label=label)
@@ -367,6 +423,7 @@ def create_test_data_card(
             payload.test_run_ids,
             statistics.CurveBasis(basis.kind, basis.method, basis.k) if basis else None,
             payload.temperature_k,
+            results,
         )
         fits = fitting.compare(found.x, found.y, method.families)
         if not fits:
@@ -389,5 +446,6 @@ def create_test_data_card(
             family=family,
             note=note,
         ),
+        results,
     )
     return _save_card(db, user, item, selection)

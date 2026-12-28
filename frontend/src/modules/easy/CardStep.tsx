@@ -273,8 +273,15 @@ function Ready({
     }
   }
 
-  const selection = (card.data?.source as { selection?: { stat?: string } } | undefined)?.selection
+  const source = card.data?.source as
+    | { selection?: { stat?: string }; unadopted?: string[] }
+    | undefined
+  const selection = source?.selection
+  const drafts = source?.unadopted?.length ?? 0
   const cautions = [
+    ...(drafts > 0
+      ? [`채택 전 시험 ${drafts}건을 기본 처리한 값 — 담당자가 아직 채택하지 않았습니다`]
+      : []),
     ...(['lower', 'upper'].includes(selection?.stat ?? '')
       ? ['하위 · 상위는 곡선에만 걸립니다. 탄성계수와 밀도는 평균값 또는 재료에 적은 값입니다']
       : []),

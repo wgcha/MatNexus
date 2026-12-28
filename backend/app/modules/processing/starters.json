@@ -1,0 +1,34 @@
+{
+  "tensile": [
+    {"plugin":"tensile.engineering","options":{"gauge_length":"@specimen_gauge_length","area":"@specimen_area"}},
+    {"plugin":"tensile.break_cut","options":{}},
+    {"plugin":"curve.sort_unique","options":{"x":"strain_engineering","duplicate_policy":"mean"}},
+    {"plugin":"tensile.strength","options":{}},
+    {"plugin":"tensile.elastic_modulus","options":{"method":"auto"}},
+    {"plugin":"tensile.proof_stress","options":{"offset_strain":0.002,"youngs_modulus":"@youngs_modulus"}},
+    {"plugin":"tensile.necking_candidate","options":{}},
+    {"plugin":"curve.resample","options":{"x":"strain_engineering","count":400,"start":0}},
+    {"plugin":"curve.crop","options":{"x":"strain_engineering","end":"@necking_candidate_strain"}},
+    {"plugin":"tensile.true_plastic","options":{"youngs_modulus":"@youngs_modulus","proof_stress":"@proof_stress"}},
+    {"plugin":"curve.sort_unique","options":{"x":"strain_true_plastic","duplicate_policy":"last"}},
+    {"plugin":"curve.monotone","options":{"column":"stress_true","x":"strain_true_plastic"}},
+    {"plugin":"curve.resample","options":{"x":"strain_true_plastic","count":300,"start":0}}
+  ],
+  "dma_sweep": [
+    {"plugin":"dma.derived","options":{}},
+    {"plugin":"curve.sort_unique","options":{"x":"temperature","duplicate_policy":"mean"}}
+  ],
+  "rheometer_flow": [
+    {"plugin":"curve.sort_unique","options":{"x":"shear_rate","duplicate_policy":"mean"}}
+  ],
+  "flexural": [
+    {"plugin":"flexural.engineering","options":{"support_span":"@specimen_span","width":"@specimen_width","thickness":"@specimen_thickness","load_span":"@?specimen_load_span"}},
+    {"plugin":"flexural.modulus","options":{"method":"chord"}},
+    {"plugin":"flexural.strength","options":{}}
+  ],
+  "compression": [
+    {"plugin":"compression.engineering","options":{"height":"@specimen_height","area":"@specimen_area"}},
+    {"plugin":"compression.modulus","options":{"method":"secant","maximum_strain":0.1}},
+    {"plugin":"compression.indices","options":{}}
+  ]
+}

@@ -16,7 +16,7 @@ import math
 import uuid
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -651,6 +651,7 @@ def _representative(
     test_run_ids: list[uuid.UUID] | None = None,
     basis: statistics.CurveBasis | None = None,
     temperature: statistics_services.TemperatureChoice = statistics_services.ANY_TEMPERATURE,
+    results: Mapping[uuid.UUID, uuid.UUID] | None = None,
 ) -> _Represented:
     """대표 곡선에서 **그 식이 쓰는 축**을 꺼낸다.
 
@@ -667,8 +668,10 @@ def _representative(
 
     **시험 온도도 묶음의 열쇠다**(2026-11-15, `temperature`). 그 방향에 온도 묶음이 둘 이상인데
     온도를 안 주면 422 — 있는 온도를 댄다(`statistics_services.pick_group`).
+
+    `results` 는 시험마다 채택 대신 쓸 결과다(`groups_for_material`).
     """
-    _, groups = statistics_services.groups_for_material(db, user, material_id)
+    _, groups = statistics_services.groups_for_material(db, user, material_id, results=results)
     group = statistics_services.pick_group(groups, test_type_key, orientation, temperature)
     if group is None:
         raise NotFound("MNX-FITTING-0001", "그 묶음을 찾을 수 없습니다.")
@@ -1394,8 +1397,12 @@ def build_card(
     db: Session,
     user: User,
     payload: PropertyCardSaveRequest,
+    results: Mapping[uuid.UUID, uuid.UUID] | None = None,
 ) -> PropertyCard:
-    """`create_card` 가 저장할 카드. 일반 화면의 시험데이터 단계(`test_data_routes`)도 쓴다."""
+    """`create_card` 가 저장할 카드. 일반 화면의 시험데이터 단계(`test_data_routes`)도 쓴다.
+
+    `results` 는 시험마다 채택 대신 쓸 결과 — 그런 시험의 이름이 근거에 남는다(ADR 0105).
+    """
     fitting.load_builtin()
     spec = fitting.FAMILIES.get(payload.family) if payload.family else None
     if payload.family and spec is None:
@@ -1412,6 +1419,7 @@ def build_card(
         payload.test_run_ids,
         basis,
         statistics_services.requested_temperature(payload),
+        results,
     )
     group, strain, stress, notes = (
         represented.group,
@@ -1426,6 +1434,13 @@ def build_card(
             f"대표 곡선은 {represented.label} 입니다 — 곡선(소성 표·식)에만 적용했고, "
             "탄성계수·푸아송비·밀도는 평균·물려받은 값 그대로입니다."
         )
+    unadopted = [
+        member.run.record_name
+        for member in group.members
+        if member.result.id != member.run.adopted_result_id
+    ]
+    if unadopted:
+        notes.append(_unadopted_note(unadopted))
 
     fitted: dict[str, Any] = {}
     if spec is not None:
@@ -1739,6 +1754,7 @@ def build_card(
             "notes": [*notes, *[line for line in inherited_notes if line]],
             # 근거 시험들의 경고 — 채택할 때 확인한 것 · 시편마다 다른 속도(VOC 53~58).
             "warnings": _card_warnings(db, group),
+            **({"unadopted": unadopted} if unadopted else {}),
             # **카드가 자기 근거를 들고 있다** 는 원칙의 나머지 절반이다 —
             # 값이 무엇에서 나왔는지에 더해 **무엇 위에서 계산됐는지**.
             "runtime": runtime.manifest(),
@@ -2866,9 +2882,8 @@ def _unadopted(row: GroupResult) -> list[str]:
     ]
 
 
-def _unadopted_note(row: GroupResult) -> str:
+def _unadopted_note(names: list[str]) -> str:
     """카드 근거 한 줄 — 「미채택 결과로 만든 카드」. 다 채택 결과면 빈 글자."""
-    names = _unadopted(row)
     if not names:
         return ""
     return (
@@ -3199,7 +3214,7 @@ def create_rate_card(
             "record_names": [run.record_name for run in lineage.runs],
             "group_result_id": str(row.id),
             "plugin_id": row.plugin_id,
-            "notes": [line for line in [*notes, _unadopted_note(row)] if line],
+            "notes": [line for line in [*notes, _unadopted_note(_unadopted(row))] if line],
             "unadopted": _unadopted(row),
             # 묶은 뒤 채택이 바뀐 구성원 · 낡은 결과(옛 치수 · 옛 원본) — 2026-11-15.
             "warnings": [*basis_warnings, *_stale_warnings(db, used)],
@@ -3444,7 +3459,7 @@ def build_card_from_group(
             "record_names": [run.record_name for run in lineage.runs],
             "group_result_id": str(row.id),
             "plugin_id": row.plugin_id,
-            "notes": [line for line in [*notes, _unadopted_note(row)] if line],
+            "notes": [line for line in [*notes, _unadopted_note(_unadopted(row))] if line],
             "unadopted": _unadopted(row),
             # 묶은 뒤 채택이 바뀐 구성원 · 낡은 결과(옛 치수 · 옛 원본) — 2026-11-15.
             "warnings": [*basis_warnings, *_stale_warnings(db, used)],

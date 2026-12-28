@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { commissionsApi } from '@/modules/commissions/api'
 import type { CommissionItemIn } from '@/modules/commissions/api'
@@ -28,6 +28,7 @@ import { useResource } from '@/shared/hooks/useResource'
 
 /** 의뢰 한 건의 항목 상한(`CommissionCreateRequest.items`). */
 const ITEM_LIMIT = 50
+const MEMO_LIMIT = 5000
 
 /** 무엇을 재 달라고 적을지 — 모자란 물성마다 한 줄, 모르면 목적의 물성모델을 적는다. */
 export function requestItems(
@@ -39,7 +40,8 @@ export function requestItems(
   if (rows.length === 0) return [whole]
   const many = rows.length > 1
   const lines = rows.flatMap((row) => {
-    const state = purpose
+    // 솔버가 「미정」 이면 형식을 모른다 — 목적의 물성모델로 적는다.
+    const state = purpose && solver
       ? (stateFor(row, purpose.key, solver) as SolverState | undefined)
       : undefined
     const missing = shortfall(state)
@@ -74,7 +76,9 @@ export default function EasyRequestNewPage() {
   const [lastLab, rememberLab] = useRemembered('lab')
   const [pickedLab, setLab] = useState<string | null>(null)
   const [due, setDue] = useState('')
-  const [memo, setMemo] = useState('')
+  // 시험데이터 단계에서 넘어왔으면 카드를 못 만든 까닭이 적혀 있다.
+  const given = (useLocation().state as { memo?: string } | null)?.memo ?? ''
+  const [memo, setMemo] = useState(() => cut(given, MEMO_LIMIT))
   const [dropped, setDropped] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Error | null>(null)
@@ -250,7 +254,7 @@ export default function EasyRequestNewPage() {
               <Textarea
                 id="easy-req-memo"
                 rows={4}
-                maxLength={5000}
+                maxLength={MEMO_LIMIT}
                 value={memo}
                 placeholder="예: 60 °C 까지 필요, 두께 1.2"
                 onChange={(event) => setMemo(event.target.value)}

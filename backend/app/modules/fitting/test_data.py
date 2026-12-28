@@ -1,4 +1,4 @@
-"""시험데이터 고르기 — **재료의 채택된 시험을 원천 · 묶음으로 나눠 본다.**
+"""시험데이터 고르기 — **재료의 시험을 원천 · 묶음으로 나눠 본다.**
 
     원천    시험 종류(인장 · 압축 · 굽힘 …). 원천마다 카드를 만드는 길이 다르다
     갈래    방향 + 시험 온도. 이것이 다른 시험은 한 카드에 섞지 않는다(통계 묶음과 같다)
@@ -12,6 +12,9 @@
 
 길은 시험 종류의 이름이 아니라 **채택 결과에 있는 열**로 정한다. 부서가 만든 전단 시험도 처리가
 상당 진응력 · 소성변형률을 내면 table 로 간다.
+
+**채택한 결과가 없는 시험**은 기본 처리가 낼 열로 대어 보고 같은 목록에 세운다(ADR 0105). 기본
+선택은 채택한 시험이 먼저다.
 """
 
 from __future__ import annotations
@@ -23,15 +26,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.modules.fitting import purposes
 from app.modules.materials.models import ORIENTATIONS, Material
+from app.modules.processing import default_run
+from app.modules.processing.models import ProcessingResult
 from app.modules.statistics import services as statistics_services
-from app.modules.tests.models import TestRun
+from app.modules.tests.models import Curve, TestRun
 from matcore import export, fitting, registry, units
 from matcore.processing.tensile import PLASTIC_STRAIN, TRUE_STRESS
 
 Group = statistics_services.Group
-Member = statistics_services.Member
 Route = Literal["table", "hyperelastic", "group"]
 
 #: 묶음을 가르는 속도 조건 — 앞의 것부터 있는 것 하나. 느린 시험과 빠른 시험을 안 섞는다.
@@ -42,20 +49,49 @@ _BLOCKS = {"table": {"elastic", "table"}, "hyperelastic": {"elastic", "hyperelas
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """카드의 재료가 될 시험 하나와, 그 결과가 가진 열 · 값."""
+
+    run: TestRun
+    columns: frozenset[str]
+    scalars: frozenset[str]
+    adopted: ProcessingResult | None
+    """채택한 결과. `None` 은 채택 전 — 열 · 값은 기본 처리가 낼 것이다."""
+
+
+def candidate(run: TestRun, result: ProcessingResult) -> Candidate:
+    return Candidate(
+        run,
+        frozenset(result.columns or []),
+        frozenset(str(one.get("key")) for one in result.scalars or []),
+        result,
+    )
+
+
+def computed(one: default_run.Attempt) -> Candidate:
+    """기본 처리가 **실제로 낸** 열 · 값 — 돌리기 전에 대어 본 것(`planned`)과 다를 수 있다."""
+    assert one.done is not None
+    result = one.done[0]
+    return Candidate(
+        one.run,
+        frozenset(result.frame.columns),
+        frozenset(scalar.key for scalar in result.scalars),
+        None,
+    )
+
+
+@dataclass(frozen=True)
 class Method:
     route: Route
     columns: tuple[str, ...] = ()
-    """구성원의 채택 결과에 있어야 하는 열."""
+    """구성원의 결과에 있어야 하는 열."""
     scalars: tuple[str, ...] = ()
     families: tuple[str, ...] = ()
     """`hyperelastic` 이면 견줄 식."""
     plugin: str = ""
 
-    def takes(self, member: Member) -> bool:
-        have = {str(one.get("key")) for one in member.result.scalars or []}
-        return set(self.columns) <= set(member.result.columns or []) and (
-            set(self.scalars) <= have
-        )
+    def takes(self, one: Candidate) -> bool:
+        return one.columns.issuperset(self.columns) and one.scalars.issuperset(self.scalars)
 
 
 @dataclass(frozen=True)
@@ -66,7 +102,11 @@ class Bundle:
     dated: bool
     """시험일이 적혀 있나. 아니면 등록일이다."""
     speed: tuple[str, float] | None
-    members: list[Member]
+    members: list[Candidate]
+
+    @property
+    def adopted(self) -> list[Candidate]:
+        return [one for one in self.members if one.adopted]
 
 
 @dataclass(frozen=True)
@@ -85,7 +125,7 @@ class Source:
     """`method` 가 없는 까닭."""
     branches: list[Branch]
     left_out: int
-    """채택된 결과가 없거나 필요한 열이 없어 못 쓰는 시험 수."""
+    """필요한 열이 없거나(기본 처리로도 안 나오거나) 보류 중이라 못 쓰는 시험 수."""
 
 
 def day_of(run: TestRun) -> date:
@@ -114,7 +154,7 @@ def _first(material: Material) -> list[str]:
 
 
 def method_of(
-    material: Material, test_type_key: str, members: Sequence[Member]
+    material: Material, test_type_key: str, members: Sequence[Candidate]
 ) -> Method | None:
     """이 재료의 이 시험으로 카드를 만드는 길. 없으면 `None`."""
     first = _first(material)
@@ -150,8 +190,8 @@ def method_of(
     return next((one for one in found if any(one.takes(m) for m in members)), None)
 
 
-def bundles_of(members: Sequence[Member]) -> list[Bundle]:
-    made: dict[tuple[date, tuple[str, float] | None], list[Member]] = defaultdict(list)
+def bundles_of(members: Sequence[Candidate]) -> list[Bundle]:
+    made: dict[tuple[date, tuple[str, float] | None], list[Candidate]] = defaultdict(list)
     for one in members:
         made[(day_of(one.run), speed_of(one.run))].append(one)
     found = [
@@ -164,31 +204,63 @@ def bundles_of(members: Sequence[Member]) -> list[Bundle]:
     return found
 
 
-def sources_of(material: Material, groups: Sequence[Group]) -> list[Source]:
+def _pending(db: Session, groups: Sequence[Group]) -> dict[uuid.UUID, Candidate]:
+    """채택 전 시험 가운데 기본 처리를 돌려 볼 수 있는 것 — 곡선과 기본 순서가 있어야 한다."""
+    runs = {run.id: (run, one.test_type.key) for one in groups for run in one.pending}
+    if not runs:
+        return {}
+    curved = db.scalars(
+        select(Curve.test_run_id).where(Curve.test_run_id.in_(runs)).distinct()
+    )
+    out: dict[uuid.UUID, Candidate] = {}
+    for run_id in curved:
+        run, kind = runs[run_id]
+        plan = default_run.planned(kind)
+        if plan is not None:
+            out[run_id] = Candidate(run, plan[0], plan[1], None)
+    return out
+
+
+def _reason(kind: str, groups: Sequence[Group], pending: Sequence[Candidate]) -> str:
+    """이 원천으로 카드를 못 만드는 까닭."""
+    if any(one.members for one in groups):
+        return "채택한 처리 결과에 카드로 만들 곡선(진응력 - 소성변형률 등)이 없습니다."
+    if pending:
+        return "기본 처리로는 카드로 만들 곡선(진응력 - 소성변형률 등)이 나오지 않습니다."
+    if not any(one.pending for one in groups):
+        return "시험이 모두 물성 사용 보류 중입니다."
+    if default_run.planned(kind) is None:
+        return "처리해서 채택한 결과가 없고, 이 시험 종류는 기본 처리 방법이 없습니다."
+    return "읽은 곡선이 없어 처리할 수 없습니다."
+
+
+def sources_of(db: Session, material: Material, groups: Sequence[Group]) -> list[Source]:
     """시험이 있는 원천 전부 — 못 만드는 것도 까닭과 함께. 시험 종류의 정렬 차례."""
     by_type: dict[uuid.UUID, list[Group]] = defaultdict(list)
     for one in groups:
         by_type[one.test_type.id].append(one)
+    waiting = _pending(db, groups)
     out: list[Source] = []
     for items in by_type.values():
         kind = items[0].test_type
-        members = [member for one in items for member in one.members]
-        method = method_of(material, kind.key, members) if members else None
-        skipped = sum(one.skipped_unadopted for one in items)
+        adopted = [candidate(m.run, m.result) for one in items for m in one.members]
+        pending = [
+            waiting[run.id] for one in items for run in one.pending if run.id in waiting
+        ]
+        # **길은 채택한 결과가 정한다.** 그것으로 안 될 때만 기본 처리가 낼 것으로 정한다.
+        method = method_of(material, kind.key, adopted) or method_of(
+            material, kind.key, pending
+        )
+        skipped = 0
         branches: list[Branch] = []
         for one in items if method else []:
             assert method is not None
-            usable = [member for member in one.members if method.takes(member)]
-            skipped += len(one.members) - len(usable)
+            ids = {m.run.id for m in one.members} | {run.id for run in one.pending}
+            usable = [c for c in [*adopted, *pending] if c.run.id in ids and method.takes(c)]
+            skipped += len(one.members) + one.skipped_unadopted - len(usable)
             if usable:
                 branches.append(Branch(one, bundles_of(usable)))
-        reason = None
-        if method is None:
-            reason = (
-                "채택한 처리 결과에 카드로 만들 곡선(진응력 - 소성변형률 등)이 없습니다."
-                if members
-                else "처리해서 채택한 결과가 없습니다."
-            )
+        reason = _reason(kind.key, items, pending) if method is None else None
         out.append(Source(kind.key, kind.label, method, reason, branches, skipped))
     order = {
         one.test_type.key: (one.test_type.sort_order, one.test_type.key) for one in groups
@@ -208,12 +280,18 @@ def is_room(temperature_k: float | None) -> bool:
 def default_of(source: Source) -> tuple[Branch, Bundle] | None:
     """그 원천에서 기본으로 고를 묶음 — **상온에서 가장 최근 시험일**, 같은 날이면 MD 먼저.
 
+    채택한 시험이 있는 묶음이 먼저다. 사람이 보고 채택을 안 한 시험일 수도 있다 — 채택한 것이
+    하나도 없을 때만 채택 전 시험이 기본이 된다.
+
     상온이 없으면 기본이 없다. 80 °C 시험이 가장 새것이라고 그것을 기본 카드로 내면 받는
     사람은 고온 물성인 줄 모른다.
     """
+    room = [one for one in source.branches if is_room(one.group.temperature_k)]
     found = [
-        (one, one.bundles[0]) for one in source.branches if is_room(one.group.temperature_k)
-    ]
+        (one, next(b for b in one.bundles if b.adopted))
+        for one in room
+        if any(b.adopted for b in one.bundles)
+    ] or [(one, one.bundles[0]) for one in room]
     if not found:
         return None
     rank = {key: at for at, key in enumerate(ORIENTATIONS)}
@@ -228,8 +306,11 @@ def default_of(source: Source) -> tuple[Branch, Bundle] | None:
 
 
 def default_source(sources: Sequence[Source]) -> Source | None:
-    """기본 원천 — 인장이 있으면 인장, 없으면 만들 수 있는 첫 원천."""
-    able = [one for one in sources if one.method and default_of(one)]
+    """기본 원천 — 채택한 시험이 있는 것 먼저, 그 안에서 인장 먼저."""
+    found = [(one, default_of(one)) for one in sources if one.method]
+    able = [one for one, pick in found if pick and pick[1].adopted] or [
+        one for one, pick in found if pick
+    ]
     return next((one for one in able if one.key == "tensile"), able[0] if able else None)
 
 
@@ -265,7 +346,11 @@ def temperature_text(kelvin: float | None) -> str:
 
 
 def as_dict(
-    group: Group, runs: Sequence[TestRun], result_ids: Sequence[str], stat: str
+    group: Group,
+    runs: Sequence[TestRun],
+    result_ids: Sequence[str],
+    stat: str,
+    unadopted: int,
 ) -> dict[str, Any]:
     """카드 근거에 남는 선택(`source.selection`). 같은 선택인지도 이것으로 가른다."""
     return {
@@ -276,4 +361,6 @@ def as_dict(
         "stat_label": stat_label(stat),
         "days": days_text(runs),
         "result_ids": sorted(result_ids),
+        # 나중에 채택되면 같은 결과라도 새 카드다 — 옛 카드에는 「미채택」 이 적혀 있다.
+        **({"unadopted": unadopted} if unadopted else {}),
     }

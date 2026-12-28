@@ -3521,6 +3521,9 @@ export interface paths {
          * Create Test Data Card
          * @description 고른 시험으로 초안 카드를 만든다. **같은 선택 · 같은 값의 카드가 있으면 그것을 준다** —
          *     같은 단추를 누를 때마다 초안이 쌓이지 않게.
+         *
+         *     채택 전 시험은 여기서 기본 처리를 돌린다. **경고나 실패한 단계가 하나라도 있으면 아무것도
+         *     저장하지 않고** `MNX-FITTING-0058` 로 까닭(`details.reasons`)을 준다.
          */
         post: operations["create_test_data_card_api_fitting_test_data_card_post"];
         delete?: never;
@@ -24535,6 +24538,8 @@ export interface components {
         };
         /** TestDataRunOut */
         TestDataRunOut: {
+            /** Adopted */
+            adopted: boolean;
             /** Code */
             code: string;
             /**

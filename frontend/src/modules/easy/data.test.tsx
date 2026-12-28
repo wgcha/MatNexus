@@ -1,14 +1,16 @@
 /**
  * 시험데이터 단계 — 조용히 틀리는 자리: 권하는 것과 다른 시험이 기본으로 서는 것, 고른 카드가
- * 주소에서 빠지는 것, 못 쓰는 카드를 말없이 기존 카드로 바꾸는 것.
+ * 주소에서 빠지는 것, 못 쓰는 카드를 말없이 기존 카드로 바꾸는 것, 채택 전 시험이 채택한 것에 섞이는 것.
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError } from '@/shared/api/client'
 import EasyCardsPage from '@/modules/easy/EasyCardsPage'
 import type { MaterialPurposes, TestData } from '@/modules/easy/api'
+import EasyRequestNewPage from '@/modules/easy/EasyRequestNewPage'
 import { DROP, format, material } from '@/modules/easy/fixtures'
 
 const get = vi.fn()
@@ -22,7 +24,7 @@ vi.mock('@/shared/auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', is_system_admin: false, memberships: [] } }),
 }))
 
-const run = (id: string) => ({ id, code: `T-${id}`, name: `시험 ${id}` })
+const run = (id: string, adopted = true) => ({ id, code: `T-${id}`, name: `시험 ${id}`, adopted })
 const STATS: TestData['sources'][number]['stats'] = [
   { key: 'mean', label: '평균' },
   { key: 'lower', label: '하위(평균 - 2σ)' },
@@ -86,6 +88,7 @@ beforeEach(() => {
   rows = ['a', 'b'].map((id) => material(id, 'data', [format('dyna', 'full', null)]))
   get.mockImplementation((path: string) => {
     if (path === '/fitting/purposes') return Promise.resolve([DROP])
+    if (path === '/workspaces/options') return Promise.resolve([])
     if (path.startsWith('/fitting/test-data?')) return Promise.resolve(data)
     return Promise.reject(new Error(`모르는 주소 ${path}`))
   })
@@ -113,7 +116,10 @@ function Where() {
 const page = (at: string) =>
   render(
     <MemoryRouter initialEntries={[at]}>
-      <EasyCardsPage />
+      <Routes>
+        <Route path="/easy/requests/new" element={<EasyRequestNewPage />} />
+        <Route path="*" element={<EasyCardsPage />} />
+      </Routes>
       <Where />
     </MemoryRouter>
   )
@@ -197,6 +203,81 @@ describe('재료 하나', () => {
   })
 })
 
+/** 인장이 한 갈래(최신 묶음 먼저)뿐인 재료. */
+const only = (...bundles: ReturnType<typeof run>[][]): TestData => ({
+  ...DATA,
+  default: { source: 'tensile', branch: 0, bundle: 0 },
+  sources: [
+    {
+      ...DATA.sources[1],
+      start: 0,
+      branches: [
+        {
+          ...branch('MD', 'x'),
+          bundles: bundles.map((runs, at) => ({
+            day: `2026-10-0${9 - at}`,
+            dated: true,
+            speed: null,
+            runs,
+          })),
+        },
+      ],
+    },
+  ],
+})
+const refuse = (reasons: string[]) =>
+  Promise.reject(
+    new ApiError(422, {
+      error: { code: 'MNX-FITTING-0058', message: '볼 것이 있습니다.', details: { reasons } },
+    } as ConstructorParameters<typeof ApiError>[1])
+  )
+
+describe('채택 전 시험', () => {
+  it('채택한 것이 없으면 그것으로 만들고, 그렇다고 말한다', async () => {
+    data = only([run('p1', false), run('p2', false)])
+    page(ONE)
+    expect(await screen.findByText(/채택 전 시험 2건은 기본 처리로/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어느 솔버로 푸나요?')
+    expect(asked()[0]).toMatchObject({ test_run_ids: ['p1', 'p2'] })
+  })
+
+  it('같은 묶음에 채택한 것이 있으면 그것만 골라져 있다', async () => {
+    data = only([run('p1', false), run('m1')])
+    page(ONE)
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }))
+    await screen.findByText('어느 솔버로 푸나요?')
+    expect(asked()[0]).toMatchObject({ test_run_ids: ['m1'] })
+  })
+
+  it('원천을 바꿔도 채택한 시험이 있는 묶음이 먼저 선다', async () => {
+    const mixed = only([run('p1', false)], [run('m1')])
+    data = { ...DATA, sources: [DATA.sources[0], mixed.sources[0]], default: { source: 'flexural', branch: 0, bundle: 0 } }
+    page(ONE)
+    fireEvent.click(await screen.findByRole('button', { name: '인장' }))
+    expect(screen.getByLabelText('시험 m1')).toBeChecked()
+    expect(screen.getByLabelText(/시험 p1/)).not.toBeChecked()
+  })
+
+  it('담당자가 볼 것이 나오면 까닭을 보이고, 그대로 요청서에 적힌다', async () => {
+    data = only([run('p1', false)])
+    const long = `시험 p1 — 인장강도: **내려갔다가** ${'가'.repeat(200)} 끝말`
+    const usual = post.getMockImplementation()!
+    post.mockImplementation((path: string, body: never) =>
+      path === '/fitting/test-data/card' ? refuse([long]) : usual(path, body)
+    )
+    page(ONE)
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('인장강도: 내려갔다가')
+    expect(where().get('step')).toBe('data')
+    fireEvent.click(screen.getByRole('link', { name: '이 내용으로 요청하기' }))
+    const memo = await screen.findByLabelText<HTMLTextAreaElement>(/추가로 알릴 것/)
+    expect(memo.value).toContain('끝말')
+    expect(where().get('m')).toBe('a')
+    expect(where().get('purpose')).toBe('drop')
+  })
+})
+
 describe('여러 재료', () => {
   it('카드 없는 재료를 한 번에 만들고, 못 만든 재료는 이름을 댄다', async () => {
     get.mockImplementation((path: string) => {
@@ -210,6 +291,10 @@ describe('여러 재료', () => {
     expect(await screen.findByText(/재료 b — 카드로 만들 시험이 없습니다/)).toBeInTheDocument()
     expect(await screen.findByText('고른 시험 a')).toBeInTheDocument()
     expect(where().get('cards')).toBe('new-a')
+    expect(screen.getByRole('link', { name: '못 만든 1종 요청하기' })).toHaveAttribute(
+      'href',
+      '/easy/requests/new?m=b&purpose=drop'
+    )
   })
 
   it('한 재료를 바꿔도 다른 재료의 선택은 남는다', async () => {

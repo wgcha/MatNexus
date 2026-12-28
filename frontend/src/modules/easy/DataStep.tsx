@@ -3,16 +3,23 @@
  *
  * **기본은 서버가 권한다**: 확정된 카드가 있으면 그것, 없으면 가장 최근 시험일의 평균. 다른
  * 시험을 고르면 「다음」 에서 초안 카드가 만들어지고 그 번호가 주소에 남는다.
+ *
+ * **채택 전 시험**은 서버가 기본 처리를 돌려 보고 만든다(ADR 0105). 담당자가 볼 것이 나오면 카드
+ * 대신 까닭이 오고, 그것을 적은 요청서로 넘긴다.
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { easyApi, stateFor } from '@/modules/easy/api'
 import type { MaterialPurposes, Purpose, TestData, TestDataPick } from '@/modules/easy/api'
+import { requestHref } from '@/modules/easy/flow'
 import type { Flow } from '@/modules/easy/flow'
-import { SELECT_CLASS, Segmented } from '@/modules/easy/parts'
+import { SELECT_CLASS, Segmented, plain } from '@/modules/easy/parts'
 import { STATUS_LABELS } from '@/modules/fitting/api'
+import { ApiError } from '@/shared/api/client'
 import { ErrorNotice } from '@/shared/components/ErrorNotice'
+import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card'
 import {
@@ -45,9 +52,14 @@ interface Choice {
   stat: Stat
 }
 
-function choose(data: TestData, source: number, branch: number, bundle = 0): Choice {
-  const runs = data.sources[source].branches[branch]?.bundles[bundle]?.runs ?? []
-  return { source, branch, runs: runs.map((one) => one.id), stat: 'mean' }
+/** 채택한 시험이 먼저다 — 채택 전 시험은 채택한 것이 하나도 없을 때만 저절로 골라진다. */
+function choose(data: TestData, source: number, branch: number, bundle?: number): Choice {
+  const bundles = data.sources[source].branches[branch]?.bundles ?? []
+  const looked = bundles.findIndex((one) => one.runs.some((run) => run.adopted))
+  const runs = bundles[bundle ?? Math.max(looked, 0)]?.runs ?? []
+  const adopted = runs.filter((one) => one.adopted)
+  const picked = adopted.length > 0 ? adopted : runs
+  return { source, branch, runs: picked.map((one) => one.id), stat: 'mean' }
 }
 
 /** 서버가 권하는 선택 — 인장, 가장 최근 시험일, 평균. */
@@ -78,18 +90,55 @@ function withCard(rows: MaterialPurposes[], materialId: string, cardId: string |
 /** 시험 이름은 「재료__시료__시편__시험」 이다 — 재료는 화면 머리에 있으므로 뺀다. */
 const shortName = (name: string) => name.split('__').slice(1).join(' · ') || name
 
+/** 기본 처리에서 담당자가 볼 것이 나왔다(`MNX-FITTING-0058`) — 그 까닭들. 다른 오류면 `null`. */
+function refusal(caught: unknown): string[] | null {
+  if (!(caught instanceof ApiError) || caught.code !== 'MNX-FITTING-0058') return null
+  const reasons = caught.details.reasons
+  return Array.isArray(reasons) ? reasons.map((one) => plain(String(one))) : [caught.message]
+}
+
+/** 화면에는 한 줄씩만 — 처리 단계의 말은 고치는 법까지 적혀 길다. 요청서에는 다 들어간다. */
+const brief = (text: string) => (text.length > 140 ? `${text.slice(0, 139)}…` : text)
+
+function RequestLink({
+  materials,
+  purpose,
+  lines,
+  children,
+}: {
+  materials: string[]
+  purpose: Purpose
+  lines: string[]
+  children: string
+}) {
+  return (
+    <Button variant="outline" size="sm" asChild>
+      <Link to={requestHref({ materials, purpose: purpose.key })} state={{ memo: lines.join('\n') }}>
+        {children}
+      </Link>
+    </Button>
+  )
+}
+
 function TestPicker({
   data,
   choice,
+  materialId,
+  purpose,
   onChange,
 }: {
   data: TestData
   choice: Choice
+  materialId: string
+  purpose: Purpose
   onChange: (next: Choice) => void
 }) {
   const source = data.sources[choice.source]
   const branch = source.branches[choice.branch]
   const picked = new Set(choice.runs)
+  const drafts = (branch?.bundles ?? [])
+    .flatMap((one) => one.runs)
+    .filter((one) => !one.adopted && picked.has(one.id)).length
   const toggle = (ids: string[], on: boolean) => {
     const runs = on ? [...new Set([...choice.runs, ...ids])] : choice.runs.filter((id) => !ids.includes(id))
     // 한 건으로는 흩어짐이 없다 — 하위 · 상위를 고른 채 남기지 않는다.
@@ -110,7 +159,16 @@ function TestPicker({
         />
       </div>
       {source.reason || !branch ? (
-        <p>{source.reason ?? '카드로 만들 수 있는 시험이 없습니다.'}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p>{source.reason ?? '카드로 만들 수 있는 시험이 없습니다.'}</p>
+          <RequestLink
+            materials={[materialId]}
+            purpose={purpose}
+            lines={[`${source.label} 데이터로 카드를 만들지 못했습니다 — ${source.reason ?? '쓸 시험 없음'}`]}
+          >
+            물성카드 요청
+          </RequestLink>
+        </div>
       ) : (
         <>
           {source.branches.length > 1 && (
@@ -174,6 +232,7 @@ function TestPicker({
                               onChange={() => toggle([run.id], !picked.has(run.id))}
                             />
                             {shortName(run.name)}
+                            {!run.adopted && <Badge variant="outline">채택 전</Badge>}
                           </label>
                         ))}
                       </div>
@@ -185,7 +244,13 @@ function TestPicker({
           </Table>
           {source.left_out > 0 && (
             <p className="text-muted-foreground text-sm">
-              {source.left_out}건은 채택한 결과나 필요한 곡선이 없어 뺐습니다.
+              {source.left_out}건은 필요한 곡선이 없거나 보류 중이라 뺐습니다.
+            </p>
+          )}
+          {drafts > 0 && (
+            <p className="text-sm">
+              채택 전 시험 {drafts}건은 기본 처리로 계산합니다. 문제가 없으면 초안 카드가 되고, 채택은
+              담당자가 합니다.
             </p>
           )}
           <div className="space-y-1.5">
@@ -234,6 +299,7 @@ function MaterialData({
   const [changed, setChanged] = useState<Choice | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Error | null>(null)
+  const [refused, setRefused] = useState<string[] | null>(null)
   const data = loaded.data
   if (!data)
     return loaded.error ? (
@@ -261,10 +327,13 @@ function MaterialData({
     if (mode === 'card') return onDone(null)
     setBusy(true)
     setFailed(null)
+    setRefused(null)
     try {
       onDone((await easyApi.cardFromTests(pickOf(data, choice!, row.material_id))).id)
     } catch (caught) {
-      setFailed(caught instanceof Error ? caught : new Error('카드를 만들지 못했습니다.'))
+      const reasons = refusal(caught)
+      if (reasons) setRefused(reasons)
+      else setFailed(caught instanceof Error ? caught : new Error('카드를 만들지 못했습니다.'))
       setBusy(false)
     }
   }
@@ -306,7 +375,38 @@ function MaterialData({
         </>
       )}
       {mode === 'tests' && choice && (
-        <TestPicker data={data} choice={choice} onChange={setChanged} />
+        <TestPicker
+          data={data}
+          choice={choice}
+          materialId={row.material_id}
+          purpose={purpose}
+          onChange={(next) => {
+            setChanged(next)
+            setRefused(null)
+          }}
+        />
+      )}
+      {mode === 'tests' && refused && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <p className="font-medium">
+            기본 처리에서 담당자가 볼 것이 나와 카드를 만들지 않았습니다.
+          </p>
+          <ul className="max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
+            {refused.map((one) => (
+              <li key={one}>{brief(one)}</li>
+            ))}
+          </ul>
+          <RequestLink
+            materials={[row.material_id]}
+            purpose={purpose}
+            lines={['기본 처리로 카드를 만들지 못한 시험입니다.', ...refused]}
+          >
+            이 내용으로 요청하기
+          </RequestLink>
+        </div>
       )}
       <ErrorNotice error={failed} />
       <div className="flex flex-wrap items-center gap-3">
@@ -335,7 +435,7 @@ function ManyMaterials({
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [done, setDone] = useState<number | null>(null)
-  const [skipped, setSkipped] = useState<string[]>([])
+  const [skipped, setSkipped] = useState<{ id: string; lines: string[] }[]>([])
   const edited = rows.find((one) => one.material_id === editing)
   const has = (row: MaterialPurposes) =>
     ['ready', 'basic'].includes(stateFor(row, purpose.key)?.state ?? 'none')
@@ -344,19 +444,23 @@ function ManyMaterials({
 
   const fill = async () => {
     let cards = rows.flatMap((one) => one.chosen?.card_id ?? [])
-    const missed: string[] = []
+    const missed: typeof skipped = []
     for (const [at, row] of without.entries()) {
       setDone(at)
       try {
         const data = await easyApi.testData(row.material_id, purpose.key)
         const choice = defaultChoice(data)
         if (!choice) {
-          missed.push(`${row.material_name} — 카드로 만들 시험이 없습니다`)
+          missed.push({ id: row.material_id, lines: [`${row.material_name} — 카드로 만들 시험이 없습니다`] })
           continue
         }
         cards = [...cards, (await easyApi.cardFromTests(pickOf(data, choice, row.material_id))).id]
       } catch (caught) {
-        missed.push(`${row.material_name} — ${caught instanceof Error ? caught.message : '실패'}`)
+        // 까닭은 시험 이름으로 시작하고, 시험 이름은 재료 이름으로 시작한다.
+        const lines = refusal(caught) ?? [
+          `${row.material_name} — ${caught instanceof Error ? caught.message : '실패'}`,
+        ]
+        missed.push({ id: row.material_id, lines })
       }
     }
     setSkipped(missed)
@@ -376,11 +480,20 @@ function ManyMaterials({
         </div>
       )}
       {skipped.length > 0 && (
-        <ul role="status" className="max-h-40 list-disc overflow-y-auto pl-5 text-sm">
-          {skipped.map((one) => (
-            <li key={one}>{one}</li>
-          ))}
-        </ul>
+        <div role="status" className="space-y-2 text-sm">
+          <ul className="max-h-40 list-disc overflow-y-auto pl-5">
+            {skipped.flatMap((one) => one.lines).map((one) => (
+              <li key={one}>{brief(one)}</li>
+            ))}
+          </ul>
+          <RequestLink
+            materials={skipped.map((one) => one.id)}
+            purpose={purpose}
+            lines={['기본 처리로 카드를 만들지 못한 재료입니다.', ...skipped.flatMap((one) => one.lines)]}
+          >
+            {`못 만든 ${skipped.length}종 요청하기`}
+          </RequestLink>
+        </div>
       )}
       <Table>
         <TableHeader>
