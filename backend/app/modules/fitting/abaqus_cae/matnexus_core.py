@@ -6,8 +6,12 @@ GUI 프로세스(`matnexus_plugin`)와 커널 프로세스(`matnexus_kernel`)가
 카드 형식을 여기서 만들지 않는다. 서버가 내보낸 파일(웹에서 받는 것과 같은 것)의 재료 키워드와
 숫자를 그대로 Abaqus 의 입력 파일 가져오기에 넘긴다.
 
-Abaqus 2023 까지는 Python 2.7, 2024 부터는 3.10 이다. 둘 다에서 도는 문법만 쓴다. 화면에 뜨는 한글은
-`u"..."` 로 적는다 - 받는 파일은 서버가 ASCII 로 바꿔 준다(`plugin_routes.ascii_source`).
+Abaqus 2023 까지는 Python 2.7, 2024 부터는 3.10 이다. 둘 다에서 도는 문법만 쓴다. 받는 파일은 서버가
+ASCII 로 바꿔 준다(`plugin_routes.ascii_source`).
+
+**화면 글은 영어(ASCII)로 적는다.** Abaqus/CAE 의 창은 Windows 코드 페이지에 있는 글자만 받는다. 영문
+Windows 의 Abaqus 2022 에서 한글 이름표 하나 때문에 창이 안 열렸다(2026-12-28). 서버가 주는 한글은
+`fits` 로 보고, 못 보일 때는 영어를 대신 적는다.
 """
 
 import json
@@ -40,17 +44,51 @@ class Problem(Exception):
 # ── 글자 ────────────────────────────────────────────────────────────────────────
 
 
+#: Abaqus 의 창이 받는 글자들 - Windows 의 코드 페이지.
+CODEC = "mbcs" if os.name == "nt" else "utf-8"
+
+
+def fits(text):
+    """Abaqus 의 창에 그대로 보일 수 있는 글인가."""
+    try:
+        text.encode("ascii")
+        return True
+    except UnicodeError:
+        pass
+    try:
+        # 못 옮기는 글자에서 예외를 내는 판도, 조용히 `?` 로 바꾸는 판도 있다.
+        return text.encode(CODEC).decode(CODEC) == text
+    except Exception:
+        return False
+
+
+def fit(text):
+    """못 보이는 글자만 `?` 로."""
+    if fits(text):
+        return text
+    return u"".join(one if fits(one) else u"?" for one in text)
+
+
+def shown(text, instead):
+    """서버가 준 한글을, 이 Windows 가 못 보이면 `instead` 로."""
+    return text if fits(text) else instead
+
+
 def native(text):
     """Abaqus 에 넘길 글. Python 2 의 Abaqus 는 유니코드 객체가 아니라 Windows 코드 페이지의 바이트를 받는다."""
     if sys.version_info[0] > 2:
         return text
-    return text.encode("mbcs" if os.name == "nt" else "utf-8", "replace")
+    made = fit(text)
+    try:
+        return made.encode("ascii")
+    except UnicodeError:
+        return made.encode(CODEC)
 
 
 def plain(text):
     """Abaqus 가 준 글을 유니코드로. `native` 의 반대."""
     if isinstance(text, bytes):
-        return text.decode("mbcs" if os.name == "nt" else "utf-8", "replace")
+        return text.decode(CODEC, "replace")
     return text
 
 
@@ -125,7 +163,7 @@ def send_urllib(url, token, body):
     except HTTPError as error:
         response = error
     except URLError as error:
-        raise Problem(u"서버에 연결하지 못했습니다: %s" % said(error))
+        raise Problem(u"Cannot reach the MatNexus server: %s" % said(error))
     try:
         return response.getcode(), response.read().decode("utf-8")
     finally:
@@ -140,7 +178,7 @@ class Server(object):
     def fetch(self, path, body=None):
         server = self.config["server"].rstrip("/")
         if not server or not self.config["token"]:
-            raise Problem(u"서버 주소와 토큰을 먼저 설정하세요.")
+            raise Problem(u"Set the server address and token first (Settings).")
         text = None if body is None else json.dumps(body)
         # Python 2 의 http 는 주소가 유니코드면 본문까지 유니코드로 이어 붙이다 넘어진다.
         status, answer = self.send(
@@ -151,13 +189,16 @@ class Server(object):
             return answer
         if status == 401:
             raise Problem(
-                u"토큰이 유효하지 않습니다. MatNexus 의 「Abaqus 연결」 에서 새로 발급하세요."
+                u"The token is not valid. Issue a new one on the Abaqus page of the MatNexus web."
             )
         try:
             why = json.loads(answer)["error"]["message"]
         except (ValueError, KeyError, TypeError):
             why = u"HTTP %s" % status
-        raise Problem(why)
+        note(why)
+        raise Problem(
+            shown(why, u"The server refused the request (HTTP %s). Settings > Open log." % status)
+        )
 
     def read(self, path, body=None):
         return json.loads(self.fetch(path, body))
@@ -229,21 +270,35 @@ def alerts(found):
 
 def check_lines(found, place):
     """견준 결과를 사람이 읽을 줄들로. `place` 는 자리를 부르는 말."""
+    # 서버의 글을 못 보일 때 대신 적을 말. key 는 `card_updates.State`.
+    states = {
+        "current": u"Up to date.",
+        "same": u"A newer card exists: %s. Its solver values are the same.",
+        "newer": u"A newer card with different values exists: %s.",
+        "stopped": u"This card is no longer in use. Latest card: %s.",
+        "unknown": u"Could not be compared with the latest card.",
+    }
     if not found:
-        return [u"이 모델에는 플러그인으로 등록한 MatNexus 재료가 없습니다."]
-    lines = [u"재료 %d종 모두 바꿀 것이 없습니다." % len(found)]
+        return [u"No MatNexus material was added to this model by the plug-in."]
+    lines = [u"All %d material(s) are up to date." % len(found)]
     if alerts(found):
-        lines = [u"재료 %d종 중 %d종을 확인하세요." % (len(found), alerts(found))]
+        lines = [u"Check %d of %d material(s)." % (alerts(found), len(found))]
     for one in found:
-        head = u"[확인] " if one["alert"] else u""
-        lines += [u"", u"%s%s · %s" % (head, one["material_name"] or u"?", one["card_code"])]
+        head = u"[CHECK] " if one["alert"] else u""
+        lines += [u"", u"%s%s / %s" % (head, one["material_name"] or u"?", one["card_code"])]
         lines.append(u"  %s: %s" % (place, u", ".join(one["where"])))
-        lines.append(u"  " + one["message"])
+        state = states[one["state"]]
+        if u"%s" in state:
+            state = state % (one["latest_code"] or u"none")
+        lines.append(u"  " + shown(one["message"], state))
+        if not fits(u"".join(one["changes"])):
+            lines.append(u"    See the card in the MatNexus web for the changed values.")
+            continue
         lines += [u"    " + change for change in one["changes"]]
     return lines
 
 
-HINT = u"카드 번호로 견줍니다. 등록한 뒤 모델에서 직접 고친 값은 보지 않습니다."
+HINT = u"Compared by card number. Values you edited in the model afterwards are not checked."
 
 
 # ── 재료 이름 ───────────────────────────────────────────────────────────────────
@@ -280,7 +335,7 @@ def blocks(text):
                 given[key.strip().upper()] = value.strip()
             out.append((cells[0][1:].upper(), given, []))
         elif not out:
-            raise Problem(u"받은 파일의 머리를 읽을 수 없습니다. 등록하지 않았습니다.")
+            raise Problem(u"Cannot read the head of the received file. Nothing was added.")
         else:
             out[-1][2].append([float(cell) for cell in cells if cell])
     return out
@@ -316,18 +371,18 @@ def snippet(text, name, about):
     ]
     heads = [line for line in lines if line.upper().startswith("*MATERIAL")]
     if len(heads) != 1 or lines[0] != heads[0]:
-        raise Problem(u"받은 파일에 재료가 하나가 아닙니다. 등록하지 않았습니다.")
+        raise Problem(u"The received file does not hold exactly one material. Nothing was added.")
     unknown = [key for key, _, _ in blocks(text) if key != "MATERIAL" and key not in KEPT]
     if unknown:
         raise Problem(
-            u"이 플러그인이 확인할 줄 모르는 키워드가 있습니다: *%s. 웹에서 파일로 받아 쓰세요."
+            u"The plug-in cannot verify these keywords: *%s. Download the file from the web."
             % u", *".join(unknown)
         )
     made = [u"** " + about, u"*MATERIAL, NAME=" + name] + lines[1:]
     try:
         "\n".join(made).encode("ascii")
     except UnicodeError:
-        raise Problem(u"받은 파일의 재료 자료에 한글이 있습니다. 등록하지 않았습니다.")
+        raise Problem(u"The material data holds non-ASCII text. Nothing was added.")
     return "\n".join(made) + "\n"
 
 
@@ -407,20 +462,20 @@ def differences(text, material):
         for step in where.split("."):
             found = getattr(found, step, None)
         if found is None:
-            out.append(u"*%s 가 없습니다" % key)
+            out.append(u"*%s is missing" % key)
             continue
         got = numbers(found.table)
         if key == "EXPANSION" and "ZERO" in words[key]:
             got = sorted(got + [float(found.zero)])
             wanted[key].append([float(words[key]["ZERO"])])
         if not same(numbers(wanted[key]), got):
-            out.append(u"*%s 의 숫자가 다릅니다" % key)
+            out.append(u"*%s has different numbers" % key)
         for name, param in marks:
             want = "TIME" if param is None else words[key].get(param)
             if want and symbol(getattr(found, name, "")) != symbol(want):
-                out.append(u"*%s 의 %s 가 %s 가 아닙니다" % (key, name, want))
+                out.append(u"*%s: %s is not %s" % (key, name, want))
         if key == "HYPERELASTIC":
             kind = [symbol(name) for name in words[key] if name != "N"]
             if symbol(found.type) not in kind:
-                out.append(u"*HYPERELASTIC 의 식이 %s 가 아닙니다" % kind[0])
+                out.append(u"*HYPERELASTIC: the form is not %s" % kind[0])
     return out

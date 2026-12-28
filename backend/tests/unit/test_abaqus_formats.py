@@ -51,14 +51,14 @@ def test_숫자_하나가_달라도_안다(tmp_path: Path) -> None:
     made = _read(tmp_path, text, set())
     first, *rest = made.plastic.table
     made.plastic.table = ((first[0] * 1.001, *first[1:]), *rest)
-    assert core.differences(text, made) == ["*PLASTIC 의 숫자가 다릅니다"]
+    assert core.differences(text, made) == ["*PLASTIC has different numbers"]
 
 
 def test_순간_탄성계수가_장기로_읽히면_안다(tmp_path: Path) -> None:
     text = _texts("abaqus_viscoelastic")[0]
     made = _read(tmp_path, text, set())
     made.elastic.moduli = "LONG_TERM"
-    assert core.differences(text, made) == ["*ELASTIC 의 moduli 가 INSTANTANEOUS 가 아닙니다"]
+    assert core.differences(text, made) == ["*ELASTIC: moduli is not INSTANTANEOUS"]
 
 
 def test_온도가_적힌_카드를_안다() -> None:

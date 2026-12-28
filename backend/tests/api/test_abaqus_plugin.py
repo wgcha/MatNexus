@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import tokenize
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +21,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from test_bom_deck import make_card
+
+from app.modules.fitting.plugin_routes import ABAQUS_DIR
 
 PLUGIN = ("matnexus_core", "matnexus_kernel", "matnexus_plugin")
 
@@ -132,7 +135,7 @@ def test_웹에서_받는_파일이_이름만_바뀌어_모델에_들어간다(
     pick(window, "abaqus")
     assert window.add.on
     press(window, window.ID_ADD)
-    assert "등록했습니다" in window.status.text.replace("\n", " "), window.status.text
+    assert "Added: " in window.status.text.replace("\n", " "), window.status.text
     web = client.get(
         f"/api/fitting/cards/{card.id}/export",
         params={"format": "abaqus", "units": "mm_n_tonne"},
@@ -157,7 +160,7 @@ def test_같은_이름의_재료는_안_덮는다(
     # Abaqus 입력 파일은 대소문자를 안 가린다.
     mdb.models["Model-1"].materials[window.name.text.lower()] = "mine"
     press(window, window.ID_ADD)
-    assert "이미 있습니다" in window.status.text
+    assert "already has a material" in window.status.text
     assert list(mdb.models["Model-1"].materials.values()) == ["mine"]
     window.name.setText("SGARC440_v2")
     press(window, window.ID_ADD)
@@ -172,7 +175,7 @@ def test_Abaqus_가_버린_키워드가_있으면_등록하지_않는다(
     mdb.drop = {"PLASTIC"}
     pick(window, "abaqus")
     press(window, window.ID_ADD)
-    assert "*PLASTIC" in window.status.text and "등록했습니다" not in window.status.text
+    assert "*PLASTIC" in window.status.text and "Added" not in window.status.text
     assert list(mdb.models) == ["Model-1"]
     assert mdb.models["Model-1"].materials == {}
 
@@ -188,7 +191,7 @@ def test_커널이_답하지_않으면_등록했다고_하지_않는다(
     monkeypatch.setattr(plugin, "sendCommand", lambda _: None)
     pick(window, "abaqus")
     press(window, window.ID_ADD)
-    assert "답하지 않았습니다" in window.status.text
+    assert "did not answer" in window.status.text
 
 
 @pytest.mark.parametrize("name", ["1st", "재료", "a b", "a.b", "", "x" * 81])
@@ -196,7 +199,7 @@ def test_Abaqus_가_못_받는_이름은_막는다(
     unpacked: tuple[mock.Mdb, mock.App, Any], name: str
 ) -> None:
     _, _, plugin = unpacked
-    with pytest.raises(plugin.core.Problem, match=r"영문자로 시작"):
+    with pytest.raises(plugin.core.Problem, match=r"starts with a letter"):
         plugin.register("*MATERIAL, NAME=x\n*DENSITY\n1.,\n", "Model-1", name, "")
 
 
@@ -212,7 +215,7 @@ def test_섭씨_모델에는_온도가_든_카드를_안_넣는다(
     )
     with pytest.raises(plugin.core.Problem) as caught:
         plugin.register(text, "C", "Steel", "")
-    assert "섭씨" in caught.value.text
+    assert "Celsius" in caught.value.text
     assert mdb.models["C"].materials == {}
     plugin.register(text, "K", "Steel", "")
     assert "Steel" in mdb.models["K"].materials
@@ -224,6 +227,45 @@ def test_토큰이_틀리면_다시_발급하라고_하고_기록에_안_남긴�
     _, _, plugin = unpacked
     window.config["token"] = "mnx_pat_wrong"
     window.show()
-    assert "토큰이 유효하지" in window.status.text
+    assert "token is not valid" in window.status.text
     assert "mnx_pat" not in plugin.report(window.config)
     assert json.dumps(plugin.core.LOG)
+
+
+def test_한글을_못_보이는_Windows_에서도_열고_등록한다(
+    db: Session,
+    unpacked: tuple[mock.Mdb, mock.App, Any],
+    window: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """이슈 9 — 영문 Windows 의 Abaqus 2022 는 한글 이름표를 받지 못하고 창이 안 열렸다."""
+    make_card(db)
+    mdb, _, plugin = unpacked
+    monkeypatch.setattr(plugin.core, "CODEC", "cp1252")
+    pick(window, "abaqus")
+    press(window, window.ID_ADD)
+    assert "Added: " in window.status.text.replace("\n", " "), window.status.text
+    # 못 보이는 이름은 `?` 가 아니라 key 로 — 무엇을 고르는지 알아야 한다.
+    assert window.purpose.items == ["All", "static", "drop", "vibration", "thermal", "forming"]
+    assert window.format.items[0].startswith("abaqus")
+    # 솔버가 읽는 줄은 하나도 안 빠진다.
+    assert [x for x in window.file.items if not x.startswith("**")] == rows(window.text)
+    press(window, window.ID_CHECK)
+    everything = [
+        *(window.status.text, window.warn.text),
+        *(*window.list.items, *window.format.items, *window.units.items, *window.file.items),
+        *window.checked.lines.items,
+    ]
+    assert all(plugin.core.fits(one) for one in everything)
+    window.query.setText("??")
+    press(window, window.ID_FIND)
+    assert "cannot pass Korean" in window.status.text
+    assert mdb.models["Model-1"].materials
+
+
+def test_창에_적는_글은_ASCII_다() -> None:
+    """한글 이름표가 다시 들어오면 위의 PC 에서 `?` 로 보인다."""
+    for path in ABAQUS_DIR.glob("*.py"):
+        for token in tokenize.generate_tokens(io.StringIO(path.read_text("utf-8")).readline):
+            if token.type == tokenize.STRING and not token.string.startswith('"""'):
+                assert token.string.isascii(), (path.name, token.start, token.string)

@@ -6,6 +6,12 @@
 `matnexus_kernel.run` 을 부른다.
 """
 
+import abaqusGui
+from abaqusConstants import ALL
+from abaqusGui import *  # noqa: F403
+from kernelAccess import mdb
+
+# 위의 `*` 가 같은 이름을 덮지 못하게 그 뒤에 부른다.
 import json
 import os
 import shutil
@@ -13,11 +19,7 @@ import sys
 import tempfile
 import time
 
-import abaqusGui
 import matnexus_core as core
-from abaqusConstants import ALL
-from abaqusGui import *  # noqa: F403
-from kernelAccess import mdb
 
 #: 임시 폴더를 두는 날수. Abaqus 의 복구(.rec · .jnl)가 그 파일을 다시 읽을 수 있어 바로 안 지운다.
 KEEP_DAYS = 7
@@ -28,7 +30,11 @@ FILL = LAYOUT_FILL_X | LAYOUT_FILL_Y
 #: 한글 입력기를 받는 글상자. 없는 판도 있다.
 TYPED = AFXTEXTFIELD_STRING | getattr(abaqusGui, "AFXTEXTFIELD_IME", 0)
 
-say = core.native
+
+
+def say(text):
+    """창에 적을 글. 이 Windows 가 못 보이는 글자는 `?` 가 된다 - 글자 때문에 창이 멈추지 않는다."""
+    return core.native(core.fit(text))
 
 
 def work_folder():
@@ -51,7 +57,8 @@ def register(text, model, name, about):
     """
     if not core.NAME.match(name):
         raise core.Problem(
-            u"재료 이름은 영문자로 시작하고 영문자 · 숫자 · _ · - 만 쓸 수 있습니다(80자까지)."
+            u"A material name starts with a letter and holds only letters, digits, _ and - "
+            u"(80 at most)."
         )
     folder = work_folder()
     core.write_text(os.path.join(folder, "material.inp"), core.snippet(text, name, about))
@@ -63,7 +70,7 @@ def register(text, model, name, about):
     sendCommand("import matnexus_kernel; matnexus_kernel.run(%s)" % shown)
     answer = os.path.join(folder, "result.json")
     if not os.path.exists(answer):
-        raise core.Problem(u"Abaqus 커널이 답하지 않았습니다. 메시지 창을 확인하세요.")
+        raise core.Problem(u"The Abaqus kernel did not answer. See the message area.")
     with open(answer, "rb") as handle:
         result = json.loads(handle.read().decode("utf-8"))
     if result.get("view"):
@@ -103,21 +110,21 @@ class Settings(AFXDialog):
 
     def __init__(self, owner):
         AFXDialog.__init__(
-            self, owner, say(u"MatNexus 설정"), self.DISMISS, DIALOG_ACTIONS_SEPARATOR
+            self, owner, say(u"MatNexus settings"), self.DISMISS, DIALOG_ACTIONS_SEPARATOR
         )
         self.owner = owner
         config = owner.config
         page = FXVerticalFrame(self, FILL)
-        self.server = AFXTextField(page, 50, say(u"서버 주소"), None, 0, AFXTEXTFIELD_STRING)
+        self.server = AFXTextField(page, 50, say(u"Server address"), None, 0, AFXTEXTFIELD_STRING)
         self.server.setText(say(config["server"]))
-        self.token = AFXTextField(page, 50, say(u"토큰"), None, 0, AFXTEXTFIELD_STRING)
-        hint = u"토큰은 MatNexus 의 「Abaqus 연결」 화면에서 발급합니다."
+        self.token = AFXTextField(page, 50, say(u"Token"), None, 0, AFXTEXTFIELD_STRING)
+        hint = u"Issue a token on the Abaqus page of the MatNexus web."
         if config["token"]:
-            hint = u"토큰이 저장돼 있습니다. 바꿀 때만 새 토큰을 붙여 넣으세요."
+            hint = u"A token is saved. Paste a new one only to replace it."
         FXLabel(page, say(hint))
         line = FXHorizontalFrame(page)
-        FXButton(line, say(u"저장하고 연결"), None, self, self.ID_SAVE)
-        FXButton(line, say(u"문의용 기록 열기"), None, self, self.ID_REPORT)
+        FXButton(line, say(u"Save and connect"), None, self, self.ID_SAVE)
+        FXButton(line, say(u"Open log"), None, self, self.ID_REPORT)
         FXMAPFUNC(self, SEL_COMMAND, self.ID_SAVE, Settings.on_save)
         FXMAPFUNC(self, SEL_COMMAND, self.ID_REPORT, Settings.on_report)
 
@@ -136,7 +143,7 @@ class Settings(AFXDialog):
             os.startfile(path)
         except Exception as error:
             core.note(u"report: %s" % core.said(error))
-            showAFXInformationDialog(self, say(u"기록을 저장했습니다: %s" % core.plain(path)))
+            showAFXInformationDialog(self, say(u"The log was saved: %s" % core.plain(path)))
         return 1
 
 
@@ -149,7 +156,7 @@ class Check(AFXDialog):
         AFXDialog.__init__(
             self,
             owner,
-            say(u"모델 재료 확인"),
+            say(u"Check model materials"),
             self.DISMISS,
             DIALOG_ACTIONS_SEPARATOR | DECOR_RESIZE,
         )
@@ -157,7 +164,7 @@ class Check(AFXDialog):
         page = FXVerticalFrame(self, FILL)
         self.lines = owner.framed_list(page, 18, 0)
         FXLabel(page, say(core.HINT))
-        FXButton(page, say(u"새로고침"), None, self, self.ID_AGAIN)
+        FXButton(page, say(u"Refresh"), None, self, self.ID_AGAIN)
         FXMAPFUNC(self, SEL_COMMAND, self.ID_AGAIN, Check.on_again)
 
     def fill(self, lines):
@@ -167,7 +174,7 @@ class Check(AFXDialog):
 
     def on_again(self, sender, sel, ptr):
         try:
-            self.fill(core.check_lines(self.owner.look(), u"모델 / 재료"))
+            self.fill(core.check_lines(self.owner.look(), u"Model / material"))
         except Exception as error:
             core.note(u"check: %s" % core.said(error))
             self.fill([core.said(error)])
@@ -203,23 +210,23 @@ class Window(AFXDataDialog):
 
         page = FXVerticalFrame(self, FILL)
         top = FXHorizontalFrame(page, FILL_X)
-        self.query = AFXTextField(top, 50, say(u"재료 · 제품"), self, self.ID_FIND, TYPED)
-        FXButton(top, say(u"찾기"), None, self, self.ID_FIND)
-        self.check = FXButton(top, say(u"모델 재료 확인"), None, self, self.ID_CHECK)
-        FXButton(top, say(u"설정"), None, self, self.ID_SETUP)
+        self.query = AFXTextField(top, 50, say(u"Material / product"), self, self.ID_FIND, TYPED)
+        FXButton(top, say(u"Find"), None, self, self.ID_FIND)
+        self.check = FXButton(top, say(u"Check model materials"), None, self, self.ID_CHECK)
+        FXButton(top, say(u"Settings"), None, self, self.ID_SETUP)
         pick = FXHorizontalFrame(page, FILL_X)
-        self.purpose = AFXComboBox(pick, 18, 8, say(u"사용목적"), self, self.ID_PURPOSE)
-        self.units = AFXComboBox(pick, 26, 8, say(u"단위계"), self, self.ID_UNITS)
+        self.purpose = AFXComboBox(pick, 18, 8, say(u"Purpose"), self, self.ID_PURPOSE)
+        self.units = AFXComboBox(pick, 26, 8, say(u"Units"), self, self.ID_UNITS)
 
         self.list = self.framed_list(page, 9, self.ID_ROW)
-        self.format = AFXComboBox(page, 60, 8, say(u"카드"), self, self.ID_FORMAT)
+        self.format = AFXComboBox(page, 60, 8, say(u"Card"), self, self.ID_FORMAT)
         self.warn = FXLabel(page, " \n ", None, JUSTIFY_LEFT | FILL_X)
         self.file = self.framed_list(page, 9, self.ID_FILE)
 
         foot = FXHorizontalFrame(page, FILL_X)
-        self.model = AFXComboBox(foot, 18, 8, say(u"모델"))
-        self.name = AFXTextField(foot, 30, say(u"재료 이름"), None, 0, AFXTEXTFIELD_STRING)
-        self.add = FXButton(foot, say(u"모델에 등록"), None, self, self.ID_ADD)
+        self.model = AFXComboBox(foot, 18, 8, say(u"Model"))
+        self.name = AFXTextField(foot, 30, say(u"Material name"), None, 0, AFXTEXTFIELD_STRING)
+        self.add = FXButton(foot, say(u"Add to model"), None, self, self.ID_ADD)
         self.status = FXLabel(page, " \n ", None, JUSTIFY_LEFT | FILL_X)
 
         for message, method in (
@@ -302,7 +309,7 @@ class Window(AFXDataDialog):
         self.connect()
 
     def connect(self):
-        self.tell(u"연결하는 중...")
+        self.tell(u"Connecting...")
         purposes = self.server.read("/fitting/purposes")
         systems = self.server.read("/fitting/unit-systems")
         self.basic_notes = dict((one["key"], one["basic_note"]) for one in purposes)
@@ -310,14 +317,14 @@ class Window(AFXDataDialog):
         kept = self.config["purpose"] if self.config["purpose"] in self.purposes else u""
         self.fill(
             self.purpose,
-            [u"전체"] + [one["label"] for one in purposes],
+            [u"All"] + [core.shown(one["label"], one["key"]) for one in purposes],
             self.purposes.index(kept),
         )
         keys = [one["key"] for one in systems]
         wanted = self.config["units"]
         if wanted not in keys:
             wanted = [one["key"] for one in systems if one["is_default"]][0]
-        self.fill(self.units, [one["label"] for one in systems], keys.index(wanted))
+        self.fill(self.units, [core.shown(one["label"], one["key"]) for one in systems], keys.index(wanted))
         self.systems = systems
         self.find()
         try:
@@ -328,17 +335,17 @@ class Window(AFXDataDialog):
 
     def look(self):
         """모델의 재료를 최신 카드와 견주고, 볼 것이 몇인지 단추에 적는다."""
-        self.check.setText(say(u"모델 재료 확인"))
+        self.check.setText(say(u"Check model materials"))
         units = self.chosen(self.units, self.systems)["key"]
         found = core.check(self.server, registered(), units)
         if core.alerts(found):
-            self.check.setText(say(u"모델 재료 확인 (%d)" % core.alerts(found)))
+            self.check.setText(say(u"Check model materials (%d)" % core.alerts(found)))
         return found
 
     def do_check(self):
         if not self.systems:
             self.connect()
-        lines = core.check_lines(self.look(), u"모델 / 재료")
+        lines = core.check_lines(self.look(), u"Model / material")
         self.checked = Check(self)
         self.checked.create()
         self.checked.fill(lines)
@@ -356,21 +363,27 @@ class Window(AFXDataDialog):
         self.fill_models()
         if not self.systems:
             return self.connect()
-        self.tell(u"찾는 중...")
-        self.rows = self.server.search(core.plain(self.query.getText()))
+        self.tell(u"Searching...")
+        query = core.plain(self.query.getText())
+        if u"?" in query and not core.fits(u"\uac00"):
+            raise core.Problem(
+                u"This Windows cannot pass Korean text to Abaqus. Search by material number or "
+                u"English name."
+            )
+        self.rows = self.server.search(query)
         self.show_rows()
-        self.tell(u"재료 %d종" % len(self.rows) if self.rows else u"찾은 재료가 없습니다.")
+        self.tell(u"%d material(s)" % len(self.rows) if self.rows else u"No material found.")
 
     def show_rows(self):
         purpose = self.chosen(self.purpose, self.purposes)
         ready, later = [], []
         for row in self.rows:
             found = core.choices(row, purpose)
-            text = u"Abaqus 카드 없음"
+            text = u"No Abaqus card"
             if found:
-                text = found[0]["label"]
+                text = core.shown(found[0]["label"], found[0]["key"])
                 if len(found) > 1:
-                    text += u" 외 %d" % (len(found) - 1)
+                    text += u" +%d more" % (len(found) - 1)
             (ready if found else later).append((row, text))
         self.shown_rows = [row for row, _ in ready + later]
         self.list.clearItems()
@@ -387,8 +400,8 @@ class Window(AFXDataDialog):
             self.name.setText(say(core.safe_name(row["material_name"], row["material_code"])))
         names = []
         for one in self.offered:
-            name = u"%s · %s" % (one["label"], one["card_code"])
-            names.append(name if one["card_status"] == "published" else name + u" · 초안")
+            name = u"%s / %s" % (core.shown(one["label"], one["key"]), one["card_code"])
+            names.append(name if one["card_status"] == "published" else name + u" / draft")
         self.fill(self.format, names, 0)
         self.preview()
 
@@ -403,16 +416,20 @@ class Window(AFXDataDialog):
         system = self.chosen(self.units, self.systems)
         text = self.server.deck(found, system["key"])
         core.snippet(text, u"MatNexus", u"")
-        warn = [u"Abaqus 는 단위를 모릅니다. 모델이 %s 인지 확인하세요." % system["label"]]
+        label = core.shown(system["label"], system["key"])
+        warn = [u"Abaqus has no units. Make sure the model uses %s." % label]
         if core.uses_kelvin(text):
-            warn.append(u"이 카드의 온도는 절대온도(K)입니다. 섭씨 모델에는 쓸 수 없습니다.")
+            warn.append(u"The temperatures of this card are in K. Do not use it in a Celsius model.")
         purpose = self.chosen(self.purpose, self.purposes)
         if purpose and found["level"] == "basic":
-            warn.append(u"이 목적에는 모자란 카드: %s." % self.basic_notes[purpose])
+            note = core.shown(self.basic_notes[purpose], u"it lacks some of the needed data")
+            warn.append(u"This card is only a basic one for the purpose: %s." % note)
         if found["card_status"] != "published":
-            warn.append(u"아직 확정되지 않은 초안입니다.")
+            warn.append(u"This card is a draft.")
         for line in text.splitlines():
-            self.file.appendItem(say(line))
+            # 못 보이는 한글 주석은 건너뛴다. 솔버가 읽는 줄은 늘 보인다.
+            if core.fits(line) or not line.startswith("**"):
+                self.file.appendItem(say(line))
         self.write(self.warn, u" ".join(warn))
         self.text = text
 
@@ -422,13 +439,13 @@ class Window(AFXDataDialog):
         model = self.chosen(self.model, self.models)
         if not self.text or row is None or model is None:
             return
-        self.tell(u"등록하는 중...")
+        self.tell(u"Adding...")
         name = core.plain(self.name.getText()).strip()
         about = core.about(row, found, self.chosen(self.units, self.systems)["key"])
         marked = register(self.text, model, name, about)
-        done = u"등록했습니다: %s 모델의 Materials › %s" % (model, name)
+        done = u"Added: %s > Materials > %s" % (model, name)
         if not marked:
-            done += u" (카드 번호를 남기지 못해 「모델 재료 확인」 에는 안 나옵니다)"
+            done += u" (The card number could not be kept, so Check model materials will not list it.)"
         self.tell(done)
 
     # ── 누른 것 ──

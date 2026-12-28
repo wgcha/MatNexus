@@ -256,18 +256,24 @@ def test_Abaqus_는_재료의_설명으로_견준다(
     mdb.describes = describes
     pick(window, "abaqus")
     press(window, window.ID_ADD)
-    assert "안 나옵니다" not in window.status.text
+    assert "could not be kept" not in window.status.text
     where = "Model-1 / " + window.name.text
     assert plugin.registered() == [(where, card.code, "abaqus")]
     press(window, window.ID_CHECK)
-    assert "모두 바꿀 것이 없습니다" in window.checked.lines.items[0]
+    assert "are up to date" in window.checked.lines.items[0]
 
     revise(db, card)
     window.show()
-    assert window.check.text == "모델 재료 확인 (1)"
+    assert window.check.text == "Check model materials (1)"
     window.checked.on_again(None, 0, None)
     shown = "\n".join(window.checked.lines.items)
     assert where in shown and "205000 → 210000 MPa" in shown
+    # 한글을 못 보이는 Windows — 새 카드가 무엇인지는 영어로 남는다(이슈 9).
+    plugin.core.CODEC = "cp1252"
+    window.checked.on_again(None, 0, None)
+    shown = "\n".join(window.checked.lines.items)
+    assert "A newer card with different values exists: C-" in shown
+    assert plugin.core.fits(shown)
 
 
 def test_견주지_못해도_찾기는_된다(
@@ -284,6 +290,6 @@ def test_견주지_못해도_찾기는_된다(
 
     monkeypatch.setattr(plugin, "registered", broken)
     window.show()
-    assert window.rows and "재료 1종" in window.status.text
+    assert window.rows and "1 material(s)" in window.status.text
     press(window, window.ID_CHECK)
     assert "no model" in window.status.text

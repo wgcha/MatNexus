@@ -17,11 +17,11 @@ def register(database, path, model_name, name):
     어느 카드인지 재료의 설명에 남았으면 True. 안 남아도 값은 맞으므로 등록은 그대로 둔다.
     """
     if model_name not in database.models.keys():
-        raise core.Problem(u"모델이 없습니다: %s" % core.plain(model_name))
+        raise core.Problem(u"No such model: %s" % core.plain(model_name))
     model = database.models[model_name]
     if name.lower() in [key.lower() for key in model.materials.keys()]:
         raise core.Problem(
-            u"%s 모델에 %s 재료가 이미 있습니다. 재료 이름을 바꿔 다시 등록하세요."
+            u"Model %s already has a material named %s. Change the material name and try again."
             % (core.plain(model_name), core.plain(name))
         )
     with open(path, "rb") as handle:
@@ -29,8 +29,8 @@ def register(database, path, model_name, name):
     zero = getattr(model, "absoluteZero", None)
     if core.uses_kelvin(text) and zero is not None and abs(zero) > 1e-6:
         raise core.Problem(
-            u"이 카드의 온도는 절대온도(K)인데 모델의 Absolute zero 가 %s 입니다. 섭씨 모델에는 "
-            u"등록할 수 없습니다." % zero
+            u"The temperatures of this card are in K, but the Absolute zero of the model is %s. "
+            u"It cannot be added to a Celsius model." % zero
         )
     scratch, count = SCRATCH, 1
     while scratch in database.models.keys():
@@ -41,12 +41,12 @@ def register(database, path, model_name, name):
         materials = database.models[scratch].materials
         # 가져오기가 이름을 대문자로 바꿀 수 있다. 재료가 하나뿐이라 이름으로 찾지 않는다.
         if len(materials.keys()) != 1:
-            raise core.Problem(u"Abaqus 가 받은 파일에서 재료를 읽지 못했습니다.")
+            raise core.Problem(u"Abaqus read no material from the received file.")
         source = materials[list(materials.keys())[0]]
         wrong = core.differences(text, source)
         if wrong:
             raise core.Problem(
-                u"Abaqus 가 읽은 재료가 받은 파일과 다릅니다: %s. 등록하지 않았습니다."
+                u"What Abaqus read differs from the received file: %s. Nothing was added."
                 % u", ".join(wrong)
             )
         model.Material(name=name, objectToCopy=source)
@@ -54,7 +54,7 @@ def register(database, path, model_name, name):
         if wrong:
             del model.materials[name]
             raise core.Problem(
-                u"모델에 복사한 재료가 받은 파일과 다릅니다: %s. 등록하지 않았습니다."
+                u"The copied material differs from the received file: %s. Nothing was added."
                 % u", ".join(wrong)
             )
         return describe(model.materials[name], text)
@@ -86,7 +86,7 @@ def shown():
 def run(folder):
     """GUI 가 부르는 하나. `request.json` 을 읽고 `result.json` 을 남긴다.
 
-    예외를 GUI 로 그대로 던지지 않는다 - 한글이 든 예외가 두 프로세스 사이에서 깨진다.
+    예외를 GUI 로 그대로 던지지 않는다 - 한글이 든 예외(Abaqus · 경로)가 두 프로세스 사이에서 깨진다.
     """
     result = {"error": None, "marked": False}
     view, before = shown()
