@@ -6,7 +6,7 @@
  *   커버리지의 빈 칸은 빈 칸으로 보인다
  */
 
-import { configure, render, screen } from '@testing-library/react'
+import { configure, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -203,8 +203,13 @@ describe('Ashby', () => {
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 860, height: 480 }) as DOMRect
     expect(screen.queryByRole('button', { name: '전체 보기' })).toBeNull()
     const { fireEvent } = await import('@testing-library/react')
-    fireEvent.wheel(svg, { deltaY: -100, clientX: 400, clientY: 200 })
-    fireEvent.click(await screen.findByRole('button', { name: '전체 보기' }))
+    // 휠 듣기는 그려진 뒤 effect 에서 붙는다 — 느린 머신에서는 글자가 먼저 보여 한 번 굴린 휠이
+    // 버려진다(2026-12-28 CI). 먹을 때까지 굴린다.
+    const back = await waitFor(() => {
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 400, clientY: 200 })
+      return screen.getByRole('button', { name: '전체 보기' })
+    })
+    fireEvent.click(back)
     expect(screen.queryByRole('button', { name: '전체 보기' })).toBeNull()
   })
 
