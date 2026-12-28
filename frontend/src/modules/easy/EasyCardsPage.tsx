@@ -1,11 +1,14 @@
-/** 물성카드 받기 — 재료 → 사용목적 → 솔버 → 카드(ADR 0097). */
+/** 물성카드 받기 — 재료 → 사용목적 → 시험데이터 → 솔버 → 카드(ADR 0097 · 0103). */
 
 import { CardStep } from '@/modules/easy/CardStep'
+import { DataStep } from '@/modules/easy/DataStep'
 import { DeckStep } from '@/modules/easy/DeckStep'
 import { MaterialStep } from '@/modules/easy/MaterialStep'
 import { PurposeStep } from '@/modules/easy/PurposeStep'
 import { SolverStep } from '@/modules/easy/SolverStep'
 import { easyApi } from '@/modules/easy/api'
+import type { MaterialPurposes } from '@/modules/easy/api'
+import type { Flow } from '@/modules/easy/flow'
 import { useFlow } from '@/modules/easy/flow'
 import { PathBar } from '@/modules/easy/parts'
 import { materialsApi } from '@/modules/materials/api'
@@ -15,12 +18,15 @@ import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useResource } from '@/shared/hooks/useResource'
 
+/** 재료마다 시험데이터를 골라 만들어 둔 카드. */
+const chosenCards = (rows: MaterialPurposes[]) => rows.flatMap((one) => one.chosen?.card_id ?? [])
+
 export default function EasyCardsPage() {
-  const { flow, go } = useFlow()
+  const { flow, go: move } = useFlow()
   const purposes = useResource(() => easyApi.purposes(), [])
-  const asked = flow.materials.join()
+  const asked = `${flow.materials.join()}|${flow.cards.join()}`
   const states = useResource(
-    () => easyApi.readiness(flow.materials).then((rows) => ({ asked, rows })),
+    () => easyApi.readiness(flow.materials, flow.cards).then((rows) => ({ asked, rows })),
     [asked]
   )
   const settled = states.data?.asked === asked
@@ -36,6 +42,17 @@ export default function EasyCardsPage() {
     [flow.instead]
   )
   const gone = settled && !states.error ? flow.materials.length - rows.length : 0
+  const chosen = rows.filter((one) => one.chosen)
+  const unusable = settled && gone === 0 ? flow.cards.length - chosen.length : 0
+
+  // 재료가 바뀌면 빠진 재료의 카드도 놓는다. 남은 재료의 선택은 지킨다.
+  const go = (change: Partial<Flow>, replace?: boolean) =>
+    move(
+      change.materials && !change.cards
+        ? { ...change, cards: chosenCards(rows.filter((one) => change.materials!.includes(one.material_id))) }
+        : change,
+      replace
+    )
 
   const body = () => {
     if (!purposes.data) return purposes.error ? null : <Skeleton className="h-64 w-full" />
@@ -53,6 +70,13 @@ export default function EasyCardsPage() {
       )
     if (flow.step === 'purpose' || !purpose)
       return <PurposeStep flow={flow} purposes={purposes.data} rows={rows} go={go} />
+    if (flow.step === 'data')
+      return (
+        <DataStep key={purpose.key} flow={flow} purpose={purpose} rows={rows} settled={settled} go={go} />
+      )
+    // 방금 고른 시험데이터의 답이 오기 전에는 앞서 고른 카드의 상태가 남아 있다.
+    if (!settled && (flow.step === 'solver' || flow.materials.length === 1))
+      return <Skeleton className="h-64 w-full" />
     if (flow.step === 'solver' || !solver)
       return <SolverStep flow={flow} purpose={purpose} rows={rows} go={go} />
     // 한 재료를 바꾸면 새 것을 읽는 동안 줄이 하나로 준다 — 그때 화면이 갈리면 적어 둔 MID 가 날아간다.
@@ -72,6 +96,12 @@ export default function EasyCardsPage() {
           material:
             rows.length > 1 ? `${rows.length}종` : rows.length === 1 ? rows[0].material_name : undefined,
           purpose: purpose?.label,
+          data:
+            chosen.length === 0
+              ? '기존 카드'
+              : flow.materials.length === 1
+                ? chosen[0].chosen?.label
+                : `${chosen.length}종 골라 만듦`,
           solver: solver?.label,
         }}
         onStep={(step) => go({ step })}
@@ -79,6 +109,11 @@ export default function EasyCardsPage() {
       <ErrorNotice error={purposes.error ?? states.error} className="mb-4" />
       {gone > 0 && rows.length > 0 && (
         <p className="mb-4 text-sm">고른 재료 {gone}종은 지워졌거나 볼 수 없어 뺐습니다.</p>
+      )}
+      {unusable > 0 && (
+        <p role="note" className="mb-4 text-sm">
+          고른 시험데이터 카드 {unusable}개를 쓸 수 없어(지워졌거나 사용 중지) 기존 카드로 보고 있습니다.
+        </p>
       )}
       {flow.instead && flow.step === 'card' && rows.length === 1 && (
         <div

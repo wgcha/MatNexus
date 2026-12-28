@@ -19,6 +19,8 @@ export interface RecentPull {
   shown: string
   cards: { material_id: string; format: string; card_id: string }[]
   materials: string[]
+  /** 시험데이터를 골라 만든 카드 — 다시 열 때 같은 것이 서야 한다. 옛 기록에는 없다. */
+  chosen?: string[]
 }
 
 export interface Basket {
@@ -70,7 +72,9 @@ export function useRecent() {
           (old) =>
             old.purpose !== one.purpose ||
             old.solver !== one.solver ||
-            old.materials.join() !== one.materials.join()
+            old.materials.join() !== one.materials.join() ||
+            // 하위 · 상위를 나란히 받아 둔 것은 서로 다른 줄이다.
+            (old.chosen ?? []).join() !== (one.chosen ?? []).join()
         ),
       ].slice(0, RECENT_MAX)
     )

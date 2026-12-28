@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import version
@@ -939,7 +939,38 @@ def _fit_out(
     )
 
 
-def _save_card(db: Session, user: User, item: PropertyCard) -> PropertyCardOut:
+def auto_pickable() -> ColumnElement[bool]:
+    """**화면이 스스로 집어도 되는 카드** — 시험데이터를 골라 만든 초안은 뺀다
+    (`source.selection`).
+
+    누가 하위(평균 - 2σ) 카드를 한 장 만들면 그것이 가장 새 초안이 되어, 같은 재료를 찾은 다른
+    사람의 기본 카드로 나갔을 것이다. 그런 카드는 고른 사람이 카드 번호로만 부른다. 자료
+    관리자가 확정하면 여느 카드와 같다.
+    """
+    return or_(PropertyCard.status != "draft", ~PropertyCard.source.has_key("selection"))
+
+
+def _same_selection(
+    db: Session, item: PropertyCard, selection: dict[str, Any]
+) -> PropertyCard | None:
+    """같은 선택으로 이미 만든 카드 — **값까지 같을 때만.** 그 사이 재료의 밀도 · 푸아송비가
+    바뀌었으면 새 카드다."""
+    rows = db.scalars(
+        select(PropertyCard)
+        .where(PropertyCard.material_id == item.material_id)
+        .where(PropertyCard.status != "deprecated")
+        .where(PropertyCard.source["selection"] == selection)
+        .order_by(PropertyCard.created_at)
+    )
+    return next((one for one in rows if one.blocks == item.blocks), None)
+
+
+def _save_card(
+    db: Session,
+    user: User,
+    item: PropertyCard,
+    selection: dict[str, Any] | None = None,
+) -> PropertyCardOut:
     """카드를 저장한다 — **사람이 아닌 길로 들어왔으면 그 사실을 함께 남긴다.**
 
     카드 만들기는 원래 감사 대상이 아니다(되돌릴 수 있다). 다만 「이 카드 사람이
@@ -962,6 +993,14 @@ def _save_card(db: Session, user: User, item: PropertyCard) -> PropertyCardOut:
         notes.append(f"적어 둔 값으로 채운 칸: {' · '.join(stated)}.")
         source["notes"] = notes
         item.source = source
+    if selection is not None:
+        item.source = {**(item.source or {}), "selection": selection}
+        same = _same_selection(db, item, selection)
+        if same is not None:
+            # 이번에 만들던 것(묶음 행)을 남기지 않는다.
+            db.rollback()
+            db.refresh(same)
+            return _card_out(db, same, access=access_of(db, user, same))
     db.add(item)
     # 감사는 **같은 트랜잭션** 안에 있어야 한다. id 는 flush 뒤에 생긴다.
     db.flush()
@@ -1348,6 +1387,15 @@ def create_card(
     **표는 언제나 저장한다.** 많은 솔버가 식보다 표를 그대로 받고, 식이 안 맞는
     재료에서는 표가 더 정확하다. 식은 골랐을 때만 함께 넣는다.
     """
+    return _save_card(db, user, build_card(db, user, payload))
+
+
+def build_card(
+    db: Session,
+    user: User,
+    payload: PropertyCardSaveRequest,
+) -> PropertyCard:
+    """`create_card` 가 저장할 카드. 일반 화면의 시험데이터 단계(`test_data_routes`)도 쓴다."""
     fitting.load_builtin()
     spec = fitting.FAMILIES.get(payload.family) if payload.family else None
     if payload.family and spec is None:
@@ -1726,7 +1774,7 @@ def create_card(
         note=payload.note,
         created_by_id=user.id,
     )
-    return _save_card(db, user, item)
+    return item
 
 
 @router.get("/cards/inherited", response_model=list[InheritedValueOut])
@@ -3233,6 +3281,15 @@ def create_card_from_group(
     경로가 나머지 — 계보(재료·시험 종류·방향), 탄성 블록 물려받기, 출처·메모 — 를
     맡는다. 그래서 확장 폴더의 묶음이 **중심 코드 한 줄 없이** 카드까지 간다.
     """
+    return _save_card(db, user, build_card_from_group(db, user, payload))
+
+
+def build_card_from_group(
+    db: Session,
+    user: User,
+    payload: GroupCardSaveRequest,
+) -> PropertyCard:
+    """`create_card_from_group` 이 저장할 카드."""
     cards.load_builtin()
     row = db.get(GroupResult, payload.group_result_id)
     if row is None:
@@ -3400,7 +3457,7 @@ def create_card_from_group(
         note=payload.note,
         created_by_id=user.id,
     )
-    return _save_card(db, user, item)
+    return item
 
 
 @router.post("/cards/lve", response_model=PropertyCardOut, status_code=201)
@@ -5854,6 +5911,7 @@ def _cards_for_material(db: Session, user: User, material_id: uuid.UUID) -> list
             select(PropertyCard)
             .where(PropertyCard.material_id == material_id)
             .where(PropertyCard.status != "deprecated")
+            .where(auto_pickable())
             .order_by(PropertyCard.updated_at.desc())
         )
     )

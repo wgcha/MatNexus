@@ -26,6 +26,11 @@ describe('주소에 담긴 흐름', () => {
     expect(read('m=b').instead).toBe('')
   })
 
+  it('시험데이터는 안 골라도 되는 단계다 — 전에 보낸 링크가 그대로 열린다', () => {
+    expect(read('step=card&m=a&purpose=drop&solver=dyna')).toMatchObject({ step: 'card', cards: [] })
+    expect(read('step=data&m=a&purpose=drop&cards=x').cards).toEqual(['x'])
+  })
+
   it('검색어를 주소에 안전하게 적는다', () => {
     expect(new URL(flowHref({ q: 'PC/ABS & 유리' }), 'http://x').searchParams.get('q')).toBe(
       'PC/ABS & 유리'

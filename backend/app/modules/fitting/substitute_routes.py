@@ -19,7 +19,7 @@ from app.modules.accounts.models import User
 from app.modules.fitting import purposes, renderers, substitutes
 from app.modules.fitting.models import PropertyCard
 from app.modules.fitting.purpose_routes import _refuses
-from app.modules.fitting.routes import _deck
+from app.modules.fitting.routes import _deck, auto_pickable
 from app.modules.materials.models import Material
 from app.shared import permissions
 from app.shared.auth import current_user
@@ -112,6 +112,7 @@ def find_substitutes(
             )
         )
         .where(PropertyCard.status != "deprecated")
+        .where(auto_pickable())
         .order_by(PropertyCard.updated_at.desc())
     )
     for card in sorted(rows, key=lambda one: one.status != "published"):

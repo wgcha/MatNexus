@@ -1,4 +1,4 @@
-/** 4단계(재료 하나) — 판단에 필요한 것과 받기. 나머지는 「고급에서 열기」. */
+/** 5단계(재료 하나) — 판단에 필요한 것과 받기. 나머지는 「고급에서 열기」. */
 
 import { useState } from 'react'
 import { ArrowUpRight, Download, ShoppingBasket } from 'lucide-react'
@@ -68,11 +68,13 @@ function NoCard({
   row,
   purpose,
   state,
+  go,
 }: {
   flow: Flow
   row: MaterialPurposes
   purpose: Purpose
   state: SolverState | undefined
+  go: (change: Partial<Flow>) => void
 }) {
   const units = useUnits()
   const [busy, setBusy] = useState(false)
@@ -109,12 +111,17 @@ function NoCard({
     <Card>
       <CardHeader>
         <CardTitle>
-          {purpose.label} · {state?.label ?? flow.solver} 카드가 아직 없습니다
+          {purpose.label} · {state?.label ?? flow.solver}{' '}
+          {row.chosen ? '카드를 고른 시험데이터로는 만들 수 없습니다' : '카드가 아직 없습니다'}
         </CardTitle>
         <p className="text-muted-foreground">
-          {state?.state === 'data'
-            ? '시험 데이터는 있습니다. 카드만 만들면 되니 요청하면 빠릅니다.'
-            : '필요한 물성을 요청하면 받는 부서가 시험부터 진행합니다.'}
+          {row.chosen
+            ? row.chosen.lacks.length > 0
+              ? `이 재료에 ${row.chosen.lacks.join(' · ')} 값이 없습니다. 재료에 값을 적고 시험데이터를 다시 고르면 됩니다.`
+              : '아래 물성이 있는 시험이 더 필요합니다.'
+            : state?.state === 'data'
+              ? '시험 데이터는 있습니다. 카드만 만들면 되니 요청하면 빠릅니다.'
+              : '필요한 물성을 요청하면 받는 부서가 시험부터 진행합니다.'}
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -130,6 +137,9 @@ function NoCard({
         )}
         <ErrorNotice error={error} />
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => go({ step: 'data' })}>
+            시험데이터 고르기
+          </Button>
           <Button asChild>
             <Link to={requestHref(flow)}>물성카드 요청</Link>
           </Button>
@@ -178,7 +188,7 @@ export function CardStep({
           onFormat={setWanted}
         />
       ) : (
-        <NoCard flow={flow} row={row} purpose={purpose} state={state} />
+        <NoCard flow={flow} row={row} purpose={purpose} state={state} go={go} />
       )}
       {/* 기본 카드뿐이어도 권한다 — 목적에 맞는 카드는 없는 것이다. */}
       {state?.state !== 'ready' && (
@@ -252,6 +262,7 @@ function Ready({
         solver: flow.solver,
         shown: `${purpose.label} · ${state.label}`,
         materials: [row.material_id],
+        chosen: row.chosen ? [row.chosen.card_id] : [],
         cards: [{ material_id: row.material_id, format: format.key, card_id: cardId }],
       })
       setDone(true)
@@ -262,7 +273,11 @@ function Ready({
     }
   }
 
+  const selection = (card.data?.source as { selection?: { stat?: string } } | undefined)?.selection
   const cautions = [
+    ...(['lower', 'upper'].includes(selection?.stat ?? '')
+      ? ['하위 · 상위는 곡선에만 걸립니다. 탄성계수와 밀도는 평균값 또는 재료에 적은 값입니다']
+      : []),
     ...(basic ? [purpose.basic_note] : []),
     ...(format.card_status === 'published' ? [] : ['초안 카드 — 아직 확정(검토)되지 않은 값']),
     ...(card.data?.problem ? [card.data.problem] : []),
@@ -396,6 +411,7 @@ function Ready({
             </CardHeader>
             <CardContent className="space-y-1">
               <ErrorNotice error={lineage.error} />
+              {row.chosen && <p className="font-medium">{row.chosen.label}</p>}
               {lineage.data && (
                 <>
                   <p>

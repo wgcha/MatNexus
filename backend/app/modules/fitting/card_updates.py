@@ -26,7 +26,7 @@ from app.database import get_db
 from app.modules.accounts.models import User
 from app.modules.fitting import renderers
 from app.modules.fitting.models import PropertyCard
-from app.modules.fitting.routes import _deck, _table_problem, _unit_system
+from app.modules.fitting.routes import _deck, _table_problem, _unit_system, auto_pickable
 from app.modules.materials.models import Material
 from app.shared import permissions, unit_systems
 from app.shared.auth import current_user
@@ -173,6 +173,11 @@ def _judge(
     target: export.Renderer | None,
     system: UnitSystem,
 ) -> tuple[State, PropertyCard | None, str, list[str]]:
+    picked = (card.source or {}).get("selection")
+    if picked and card.status == "draft":
+        # 사람이 시험과 통계 값을 골랐다 — 확정 카드가 있다고 「바꾸라」 고 하지 않는다.
+        told = f"시험데이터를 골라 만든 카드입니다({picked.get('stat_label')}). "
+        return "current", card, told + "다른 카드와 견주지 않습니다.", []
     stopped = card.status == "deprecated"
     lead = "사용 중지된 카드입니다. " if stopped else ""
     if target is None:
@@ -235,6 +240,7 @@ def card_updates(
         select(PropertyCard)
         .where(PropertyCard.material_id.in_({card.material_id for card, _ in found.values()}))
         .where(PropertyCard.status != "deprecated")
+        .where(auto_pickable())
         .order_by(PropertyCard.updated_at.desc())
     )
     for card in sorted(rows, key=lambda one: one.status != "published"):

@@ -9,7 +9,7 @@ import { api, downloadFile } from '@/shared/api/client'
 import type { components } from '@/shared/api/schema'
 import type { UnitSystem } from '@/shared/api/unitSystems'
 import { filename } from '@/modules/fitting/api'
-import type { ExportFormat } from '@/modules/fitting/api'
+import type { ExportFormat, PropertyCard } from '@/modules/fitting/api'
 
 export type Purpose = components['schemas']['PurposeOut']
 export type MaterialPurposes = components['schemas']['MaterialPurposesOut']
@@ -21,6 +21,8 @@ export type CardLineage = components['schemas']['CardLineageOut']
 export type Deck = components['schemas']['BomDeckOut']
 export type DeckRow = components['schemas']['BomDeckRowIn']
 export type Substitutes = components['schemas']['SubstitutesOut']
+export type TestData = components['schemas']['TestDataOut']
+export type TestDataPick = components['schemas']['TestDataCardIn']
 export type State = 'ready' | 'basic' | 'data' | 'none'
 
 /** 서버가 한 번에 받는 재료 수(`PurposeReadinessRequest`). 부품표 덱의 줄 수와도 같다. */
@@ -28,12 +30,20 @@ export const MATERIAL_LIMIT = 200
 
 export const easyApi = {
   purposes: () => api.get<Purpose[]>('/fitting/purposes'),
-  readiness: (ids: string[]) =>
+  /** `cards` — 시험데이터를 골라 만든 카드. 그 재료는 그 카드로만 대어 본다. */
+  readiness: (ids: string[], cards: string[] = []) =>
     ids.length === 0
       ? Promise.resolve([] as MaterialPurposes[])
       : api.post<MaterialPurposes[]>('/fitting/purpose-readiness', {
           material_ids: ids.slice(0, MATERIAL_LIMIT),
+          card_ids: cards.slice(0, MATERIAL_LIMIT),
         }),
+  testData: (materialId: string, purpose: string) =>
+    api.get<TestData>(
+      `/fitting/test-data?${new URLSearchParams({ material_id: materialId, purpose }).toString()}`
+    ),
+  /** 고른 시험으로 초안 카드를 만든다. 같은 선택의 카드가 있으면 그것이 온다. */
+  cardFromTests: (pick: TestDataPick) => api.post<PropertyCard>('/fitting/test-data/card', pick),
   /** 이 목적 · 솔버의 카드가 있고 물성이 가까운 재료. */
   substitutes: (materialId: string, purpose: string, solver: string) =>
     api.get<Substitutes>(

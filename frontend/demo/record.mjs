@@ -9,7 +9,7 @@
  *   DEMO_BROWSER                       크로미움 경로(없으면 Playwright 의 것)
  *
  * 화면을 돌며 GET 응답을 받아 적고, 일반 모드가 부르는 계산(목적별 준비 상태 · 덱)은 경우의
- * 수를 다 불러 둔다. 서버에 쓰는 요청은 보내지 않는다.
+ * 수를 다 불러 둔다. 서버에 쓰는 것은 「시험데이터로 만들기」 하나다 — 묶음마다 초안 카드가 생긴다.
  */
 import { writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -67,9 +67,8 @@ const layouts = {}
 const exports = {}
 const decks = {}
 const seen = new Set()
-for (const row of readiness) {
-  await keep(`/materials/${row.material_id}`)
-  await keep(`/materials/${row.material_id}/samples`)
+/** 준비 상태 한 줄에서 갈 수 있는 화면을 전부 — 대체 재료 · 카드 · 파일. */
+async function keepRow(row) {
   for (const purpose of row.purposes)
     for (const solver of purpose.solvers)
       if (solver.state !== 'ready')
@@ -117,6 +116,41 @@ for (const row of readiness) {
         }
       }
     }
+}
+for (const row of readiness) {
+  await keep(`/materials/${row.material_id}`)
+  await keep(`/materials/${row.material_id}/samples`)
+  await keepRow(row)
+}
+
+// 시험데이터 단계 — 묶음을 통째로 고른 것만 담는다. 시험을 섞은 조합은 데모가 거절한다.
+const testCards = []
+for (const { material_id } of readiness) {
+  let found
+  for (const purpose of get['/fitting/purposes'])
+    found = await keep(`/fitting/test-data?material_id=${material_id}&purpose=${purpose.key}`)
+  for (const source of found.sources)
+    for (const branch of source.branches)
+      for (const bundle of branch.bundles)
+        for (const stat of source.stats) {
+          const runs = bundle.runs.map((one) => one.id)
+          if (runs.length < source.min_runs || (stat.key !== 'mean' && runs.length < 2)) continue
+          const pick = {
+            material_id,
+            test_type_key: source.key,
+            orientation: branch.orientation,
+            temperature_k: branch.temperature_k,
+            test_run_ids: runs,
+            stat: stat.key,
+          }
+          const card = await json('/fitting/test-data/card', pick)
+          const [row] = await json('/fitting/purpose-readiness', {
+            material_ids: [material_id],
+            card_ids: [card.id],
+          })
+          testCards.push({ pick, card, row })
+          await keepRow(row)
+        }
 }
 
 // ── 화면을 돌며 받아 적기 ───────────────────────────────────────────────────
@@ -184,7 +218,7 @@ await browser.close()
 
 // ── 저장 ───────────────────────────────────────────────────────────────────
 // 사람 이름은 데모의 것으로. 로그인한 사람의 계정이 파일에 남지 않는다.
-const recorded = { mid: MID, session, materials, readiness, layouts, exports, decks, get }
+const recorded = { mid: MID, session, materials, readiness, layouts, exports, decks, get, testCards }
 const text = JSON.stringify(recorded)
   .replaceAll(session.user.display_name, '데모 사용자')
   .replaceAll('DEMO-DP590_예시', 'DP590_냉연')

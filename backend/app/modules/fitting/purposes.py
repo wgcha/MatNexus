@@ -87,6 +87,24 @@ def load_first_blocks() -> dict[str, list[str]]:
     }
 
 
+class GroupRoute(BaseModel):
+    plugin: str
+    families: list[str] = Field(default_factory=list)
+
+
+class TestDataRules(BaseModel):
+    """시험데이터 단계의 규칙(`test_data`)."""
+
+    band_k: float = Field(gt=0, le=5)
+    room_c: tuple[float, float]
+    groups: dict[str, GroupRoute]
+
+
+def load_test_data() -> TestDataRules:
+    raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
+    return TestDataRules.model_validate(raw["test_data"])
+
+
 @dataclass(frozen=True)
 class MissingPart:
     label: str

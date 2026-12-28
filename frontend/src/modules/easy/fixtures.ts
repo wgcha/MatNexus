@@ -35,6 +35,7 @@ export function material(id: string, state: State, formats: FormatState[], catal
     material_name: `재료 ${id}`,
     catalog_material_id: catalog ?? null,
     catalog_material_name: catalog ? '문헌 재료' : null,
+    chosen: null,
     purposes: [{ key: 'drop', state, solvers: [{ key: 'dyna', label: 'LS-DYNA', state, formats, wanted }] }],
   }
 }

@@ -26,6 +26,12 @@ export interface Recorded {
   exports: Record<string, string | Refused>
   decks: Record<string, Deck | Refused>
   get: Record<string, unknown>
+  /** 시험 묶음을 통째로 골라 만든 카드와, 그 카드로 본 준비 상태. */
+  testCards: {
+    pick: Schemas['TestDataCardIn']
+    card: Schemas['PropertyCardOut']
+    row: Schemas['MaterialPurposesOut']
+  }[]
 }
 
 const json = (body: unknown, status = 200) =>
@@ -125,6 +131,26 @@ export function createServer(data: Recorded) {
     const offset = Number(query.get('offset') ?? 0)
     const limit = Number(query.get('limit') ?? 50)
     return { items: found.slice(offset, offset + limit), total: found.length, limit, offset }
+  }
+
+  /** 시험을 녹화하지 않은 재료 — 지금 나갈 카드만 말한다. */
+  function noTests(query: URLSearchParams): Schemas['TestDataOut'] {
+    const state = readiness
+      .get(query.get('material_id') ?? '')
+      ?.purposes.find((one) => one.key === query.get('purpose'))
+    const used = state?.solvers
+      .flatMap((one) => one.formats)
+      .filter((one) => one.card_id)
+      .sort((a, b) => Number(b.level === 'full') - Number(a.level === 'full'))[0]
+    return {
+      recommended: 'card',
+      default: null,
+      current: used?.card_code
+        ? { code: used.card_code, label: used.label, status: used.card_status ?? 'draft' }
+        : null,
+      newer: null,
+      sources: [],
+    }
   }
 
   function buildDeck(body: Schemas['BomDeckIn']): Response {
@@ -262,8 +288,21 @@ export function createServer(data: Recorded) {
 
     if (path === '/materials' && method === 'GET') return json(listMaterials(query))
     if (path === '/fitting/purpose-readiness') {
-      const ids = (body as { material_ids: string[] }).material_ids
-      return json(ids.flatMap((id) => readiness.get(id) ?? []))
+      const { material_ids: ids, card_ids: cards = [] } = body as Schemas['PurposeReadinessRequest']
+      const chosen = new Map(
+        data.testCards.filter((one) => cards.includes(one.card.id)).map((one) => [one.row.material_id, one.row])
+      )
+      return json(ids.flatMap((id) => chosen.get(id) ?? readiness.get(id) ?? []))
+    }
+    if (path === '/fitting/test-data' && !data.get[target]) return json(noTests(query))
+    if (path === '/fitting/test-data/card') {
+      const pick = body as Schemas['TestDataCardIn']
+      const key = (one: Schemas['TestDataCardIn']) =>
+        [one.material_id, one.stat, ...one.test_run_ids.toSorted()].join()
+      const made = data.testCards.find((one) => key(one.pick) === key(pick))
+      return made
+        ? json(made.card, 201)
+        : refuse(422, '데모판에는 시험일 묶음을 통째로 고른 카드만 담겨 있습니다. 시험을 섞는 것은 설치판에서 됩니다.')
     }
     if (path === '/fitting/decks/bom') return buildDeck(body as Schemas['BomDeckIn'])
 

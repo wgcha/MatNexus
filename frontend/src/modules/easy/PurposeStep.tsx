@@ -109,7 +109,7 @@ export function PurposeStep({
   const [helping, setHelping] = useState(false)
   const pick = (purpose: string) => {
     // 목적이 바뀌면 솔버도 다시 고른다 — 그 목적에 없는 솔버일 수 있다.
-    go({ purpose, solver: purpose === flow.purpose ? flow.solver : '', step: 'solver' })
+    go({ purpose, solver: purpose === flow.purpose ? flow.solver : '', step: 'data' })
   }
   return (
     <>

@@ -1,5 +1,5 @@
 /**
- * 4단계(재료 여럿) — **한 솔버, 한 파일.** 고급의 「BOM 혼합 덱」 과 같은 엔드포인트를 쓴다.
+ * 5단계(재료 여럿) — **한 솔버, 한 파일.** 고급의 「BOM 혼합 덱」 과 같은 엔드포인트를 쓴다.
  *
  * 카드가 없는 재료를 조용히 빼지 않는다: 받기 전에 표가 말하고, 받은 뒤에는 몇 종이 무엇으로
  * 나갔는지 적는다.
@@ -106,6 +106,7 @@ export function DeckStep({
         solver: flow.solver,
         shown: `${purpose.label} · ${label}`,
         materials: rows.map((one) => one.material_id),
+        chosen: flow.cards,
         cards: going.flatMap((one) =>
           one.format?.card_id
             ? [
@@ -179,7 +180,7 @@ export function DeckStep({
                     </TableCell>
                     <TableCell>
                       {one.format
-                        ? `${one.format.card_code} · ${STATUS_LABELS[one.format.card_status ?? ''] ?? ''}`
+                        ? `${one.row.chosen ? `${one.row.chosen.label} · ` : ''}${one.format.card_code} · ${STATUS_LABELS[one.format.card_status ?? ''] ?? ''}`
                         : one.fromBook
                           ? `문헌 · ${one.row.catalog_material_name}`
                           : '—'}

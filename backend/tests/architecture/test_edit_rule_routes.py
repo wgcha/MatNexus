@@ -39,6 +39,7 @@ FILES = {
     "fitting": APP / "fitting" / "routes.py",
     "fitting_purposes": APP / "fitting" / "purpose_routes.py",
     "fitting_card_updates": APP / "fitting" / "card_updates.py",
+    "fitting_test_data": APP / "fitting" / "test_data_routes.py",
     "fitting_substitutes": APP / "fitting" / "substitute_routes.py",
     "grouping": APP / "grouping" / "routes.py",
     "viscoelastic": APP / "viscoelastic" / "routes.py",
@@ -138,6 +139,8 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("fitting", "create_export_profile"): _정의,
     ("fitting", "scan_deck"): _읽기,
     ("fitting_purposes", "purpose_readiness"): _읽기 + " — 재료 목록을 몸에 싣느라 POST",
+    ("fitting_test_data", "create_test_data_card"): _만들기
+    + " — 고른 시험으로 초안. 같은 선택의 카드가 있으면 그것을 준다",
     ("fitting_card_updates", "card_updates"): _읽기 + " — 카드 목록을 몸에 싣느라 POST",
     ("fitting", "preview_deck"): _읽기,
     ("fitting", "export_bundle"): _읽기,

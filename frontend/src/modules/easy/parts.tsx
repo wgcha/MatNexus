@@ -145,6 +145,7 @@ export function PathBar({
   const filled: Record<Step, boolean> = {
     material: true,
     purpose: flow.materials.length > 0,
+    data: flow.materials.length > 0 && flow.purpose !== '',
     solver: flow.materials.length > 0 && flow.purpose !== '',
     card: flow.materials.length > 0 && flow.purpose !== '' && flow.solver !== '',
   }

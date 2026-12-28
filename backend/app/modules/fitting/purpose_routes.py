@@ -13,7 +13,7 @@ from collections import defaultdict
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -21,7 +21,7 @@ from app.modules.accounts.models import User
 from app.modules.catalog.models import CatalogLink, CatalogMaterial
 from app.modules.fitting import purposes, renderers
 from app.modules.fitting.models import PropertyCard
-from app.modules.fitting.routes import _deck, _table_problem
+from app.modules.fitting.routes import _deck, _table_problem, auto_pickable
 from app.modules.materials.models import Material, Sample, Specimen
 from app.modules.tests.models import TestRun, TestType
 from app.shared import permissions
@@ -54,6 +54,9 @@ class PurposeOut(BaseModel):
 
 class PurposeReadinessRequest(BaseModel):
     material_ids: list[uuid.UUID] = Field(min_length=1, max_length=MATERIALS_MAX)
+    card_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MATERIALS_MAX)
+    """그 재료는 이 카드로만 대어 본다 — 시험데이터를 골라 만든 것. 답의 `chosen` 에 그
+    카드가 없으면 못 쓰는 카드(지워짐 · 사용 중지)이고, 기본 카드로 대어 본 것이다."""
 
 
 class PurposeMissingOut(BaseModel):
@@ -93,6 +96,15 @@ class PurposeStateOut(BaseModel):
     solvers: list[PurposeSolverStateOut]
 
 
+class PurposeChosenCardOut(BaseModel):
+    card_id: uuid.UUID
+    label: str
+    """화면에 적을 이름 — 「인장시험 2026-10-01 · 평균 · 5건」."""
+    lacks: list[str]
+    """탄성 칸 가운데 빈 것(탄성계수 · 푸아송비 · 밀도) — 시험이 안 주는 값이라 재료에 안
+    적혀 있으면 비고, 그러면 어느 솔버로도 안 나온다."""
+
+
 class MaterialPurposesOut(BaseModel):
     material_id: uuid.UUID
     material_code: str
@@ -100,6 +112,8 @@ class MaterialPurposesOut(BaseModel):
     catalog_material_id: uuid.UUID | None
     """이어 둔 문헌 재료 — 부품표 덱이 사내 카드가 없는 줄을 이것으로 보충한다."""
     catalog_material_name: str | None
+    chosen: PurposeChosenCardOut | None = None
+    """`card_ids` 로 고른 카드. 있으면 아래 상태는 이 카드 하나로 본 것이다."""
     purposes: list[PurposeStateOut]
 
 
@@ -127,6 +141,16 @@ def _refuses(deck: export.Deck, target: export.Renderer) -> str | None:
     return _table_problem(deck)
 
 
+def _elastic_lacks(card: PropertyCard) -> list[str]:
+    have = ((card.blocks or {}).get("elastic") or {}).get("values") or {}
+    return [
+        slot.label
+        for slot in cards.block("elastic").produces
+        if slot.key in ("youngs_modulus", "poisson_ratio", "density")
+        and have.get(slot.key) is None
+    ]
+
+
 @router.post("/purpose-readiness", response_model=list[MaterialPurposesOut])
 def purpose_readiness(
     payload: PurposeReadinessRequest,
@@ -152,11 +176,19 @@ def purpose_readiness(
         select(PropertyCard)
         .where(PropertyCard.material_id.in_(materials))
         .where(PropertyCard.status != "deprecated")
+        .where(or_(auto_pickable(), PropertyCard.id.in_(payload.card_ids)))
         .order_by(PropertyCard.updated_at.desc())
     )
     # 확정된 것 먼저, 같으면 최근 것 먼저(`_cards_for_material` 과 같은 차례).
     for card in sorted(rows, key=lambda one: one.status != "published"):
         decks[card.material_id].append((card, _deck(card, name="CARD")))
+    chosen: dict[uuid.UUID, PropertyCard] = {}
+    wanted = set(payload.card_ids)
+    for material_id, items in decks.items():
+        mine = [one for one in items if one[0].id in wanted]
+        if mine:
+            decks[material_id] = mine[:1]
+            chosen[material_id] = mine[0][0]
 
     tested: dict[uuid.UUID, set[str]] = defaultdict(set)
     for material_id, key in db.execute(
@@ -214,6 +246,13 @@ def purpose_readiness(
                 material_name=material.record_name,
                 catalog_material_id=catalog[0] if catalog else None,
                 catalog_material_name=catalog[1] if catalog else None,
+                chosen=(
+                    PurposeChosenCardOut(
+                        card_id=picked.id, label=picked.label, lacks=_elastic_lacks(picked)
+                    )
+                    if (picked := chosen.get(material_id))
+                    else None
+                ),
                 purposes=[
                     PurposeStateOut(
                         key=one.key,

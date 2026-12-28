@@ -3488,6 +3488,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/test-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test Data Of
+         * @description 카드로 만들 수 있는 시험을 원천 · 방향/온도 · 시험일로 나눠 준다.
+         */
+        get: operations["test_data_of_api_fitting_test_data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/test-data/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Test Data Card
+         * @description 고른 시험으로 초안 카드를 만든다. **같은 선택 · 같은 값의 카드가 있으면 그것을 준다** —
+         *     같은 단추를 누를 때마다 초안이 쌓이지 않게.
+         */
+        post: operations["create_test_data_card_api_fitting_test_data_card_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/unit-systems": {
         parameters: {
             query?: never;
@@ -18121,6 +18162,7 @@ export interface components {
             catalog_material_id: string | null;
             /** Catalog Material Name */
             catalog_material_name: string | null;
+            chosen?: components["schemas"]["PurposeChosenCardOut"] | null;
             /** Material Code */
             material_code: string;
             /**
@@ -20718,6 +20760,18 @@ export interface components {
             /** Notified */
             notified: number;
         };
+        /** PurposeChosenCardOut */
+        PurposeChosenCardOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Label */
+            label: string;
+            /** Lacks */
+            lacks: string[];
+        };
         /** PurposeFormatOut */
         PurposeFormatOut: {
             /** Card Code */
@@ -20770,6 +20824,8 @@ export interface components {
         };
         /** PurposeReadinessRequest */
         PurposeReadinessRequest: {
+            /** Card Ids */
+            card_ids?: string[];
             /** Material Ids */
             material_ids: string[];
         };
@@ -24377,6 +24433,142 @@ export interface components {
             sort_order: number;
             /** Value Type */
             value_type: string;
+        };
+        /** TestDataBranchOut */
+        TestDataBranchOut: {
+            /** Bundles */
+            bundles: components["schemas"]["TestDataBundleOut"][];
+            /** Orientation */
+            orientation: string;
+            /** Temperature */
+            temperature: string;
+            /** Temperature K */
+            temperature_k: number | null;
+        };
+        /** TestDataBundleOut */
+        TestDataBundleOut: {
+            /** Dated */
+            dated: boolean;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Runs */
+            runs: components["schemas"]["TestDataRunOut"][];
+            /** Speed */
+            speed: string | null;
+        };
+        /** TestDataCardIn */
+        TestDataCardIn: {
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Orientation */
+            orientation: string;
+            /**
+             * Stat
+             * @default mean
+             * @enum {string}
+             */
+            stat: "mean" | "lower" | "upper";
+            /** Temperature K */
+            temperature_k: number | null;
+            /** Test Run Ids */
+            test_run_ids: string[];
+            /** Test Type Key */
+            test_type_key: string;
+        };
+        /** TestDataCurrentOut */
+        TestDataCurrentOut: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+        };
+        /** TestDataDefaultOut */
+        TestDataDefaultOut: {
+            /** Branch */
+            branch: number;
+            /** Bundle */
+            bundle: number;
+            /** Source */
+            source: string;
+        };
+        /** TestDataNewerOut */
+        TestDataNewerOut: {
+            /** Card Code */
+            card_code: string;
+            /**
+             * Card Day
+             * Format: date
+             */
+            card_day: string;
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** TestDataOut */
+        TestDataOut: {
+            current: components["schemas"]["TestDataCurrentOut"] | null;
+            default: components["schemas"]["TestDataDefaultOut"] | null;
+            newer: components["schemas"]["TestDataNewerOut"] | null;
+            /**
+             * Recommended
+             * @enum {string}
+             */
+            recommended: "card" | "tests";
+            /** Sources */
+            sources: components["schemas"]["TestDataSourceOut"][];
+        };
+        /** TestDataRunOut */
+        TestDataRunOut: {
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TestDataSourceOut */
+        TestDataSourceOut: {
+            /** Branches */
+            branches: components["schemas"]["TestDataBranchOut"][];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Left Out */
+            left_out: number;
+            /** Min Runs */
+            min_runs: number;
+            /** Reason */
+            reason: string | null;
+            /** Start */
+            start: number;
+            /** Stats */
+            stats: components["schemas"]["TestDataStatOut"][];
+        };
+        /** TestDataStatOut */
+        TestDataStatOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "mean" | "lower" | "upper";
+            /** Label */
+            label: string;
         };
         /** TestRunDetailOut */
         TestRunDetailOut: {
@@ -31075,6 +31267,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubstitutesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_data_of_api_fitting_test_data_get: {
+        parameters: {
+            query: {
+                material_id: string;
+                /** @description `GET /fitting/purposes` 의 key */
+                purpose: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestDataOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_test_data_card_api_fitting_test_data_card_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestDataCardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyCardOut"];
                 };
             };
             /** @description Validation Error */

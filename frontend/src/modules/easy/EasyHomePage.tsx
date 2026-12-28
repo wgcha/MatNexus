@@ -38,6 +38,8 @@ export function isStale(one: RecentPull, now: Map<string, MaterialPurposes>): bo
     const best = pickFormat(stateFor(row, one.purpose, one.solver) as SolverState | undefined)
     const had = one.cards.find((card) => card.material_id === id)
     if (!best) return false
+    // 시험을 골라 만든 카드는 권하는 카드와 다른 것이 정상이다.
+    if (had && one.chosen?.includes(had.card_id)) return false
     // 사람이 일부러 다른 형식을 받았을 수 있다 — 같은 형식의 카드가 바뀐 것만 본다.
     const same = (stateFor(row, one.purpose, one.solver) as SolverState).formats.find(
       (format) => format.key === had?.format
@@ -49,7 +51,7 @@ export function isStale(one: RecentPull, now: Map<string, MaterialPurposes>): bo
 const STARTS = [
   {
     title: '재료 하나로 카드 받기',
-    hint: '재료, 사용목적, 솔버를 차례로 고릅니다',
+    hint: '재료, 사용목적, 시험데이터, 솔버를 차례로 고릅니다',
     to: '/easy/cards',
     action: '시작',
   },
@@ -149,6 +151,7 @@ export default function EasyHomePage() {
                             materials: one.materials,
                             multi: one.materials.length > 1,
                             purpose: one.purpose,
+                            cards: one.chosen,
                             solver: one.solver,
                             step: 'card',
                           })}
