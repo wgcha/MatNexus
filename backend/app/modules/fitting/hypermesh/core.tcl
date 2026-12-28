@@ -227,7 +227,8 @@ proc ::MatNexus::fetch_http {url token body} {
 # 있다고 볼 수 없다. 토큰은 명령줄(남이 볼 수 있다)이 아니라 표준 입력으로 준다.
 proc ::MatNexus::fetch_curl {url token body} {
     # 답은 파일이 아니라 파이프로 받는다. 임시 폴더 이름에 시스템 인코딩에 없는 글자가 있으면
-    # curl 이 그 파일을 못 연다. 상태 번호는 답 뒤에 세 글자로 붙는다.
+    # curl 이 그 파일을 못 연다. 상태 번호는 답 뒤에 세 글자로 붙는다. Tcl 8.5 는 파이프의 쓰는
+    # 쪽만 닫을 수 없어 `<<` 로 준다. 그 글은 시스템 인코딩으로 나가므로 ASCII 여야 한다.
     set lines [list "url = \"$url\"" "header = \"Authorization: Bearer $token\"" \
         "write-out = \"%{http_code}\"" "max-time = 60" silent show-error]
     if {$body ne ""} {
@@ -235,9 +236,7 @@ proc ::MatNexus::fetch_curl {url token body} {
             "data = \"[string map {\\ \\\\ \" \\\"} $body]\""
     }
     if {[catch {
-        set pipe [open |[list [curl_path] -K -] r+b]
-        puts $pipe [encoding convertto utf-8 [join $lines \n]]
-        close $pipe write
+        set pipe [open |[list [curl_path] -K - << [join $lines \n]] rb]
         set data [read $pipe]
         close $pipe
     } why]} {
@@ -455,9 +454,10 @@ proc ::MatNexus::check {units} {
         dict lappend places [list $card $format] [string trim "$id $name"]
     }
     if {[dict size $places] == 0} {return {}}
-    set items [lmap key [dict keys $places] {
-        format {{"card_code":"%s","format":"%s"}} {*}$key
-    }]
+    set items {}
+    foreach key [dict keys $places] {
+        lappend items [format {{"card_code":"%s","format":"%s"}} {*}$key]
+    }
     set answers [post /fitting/card-updates \
         "{\"items\":\[[join $items ,]\],\"units\":\"$units\"}"]
     set first {}
@@ -471,7 +471,9 @@ proc ::MatNexus::check {units} {
 }
 
 proc ::MatNexus::alerts {found} {
-    return [llength [lmap one $found {expr {[dict get $one alert] ? 1 : [continue]}}]]
+    set count 0
+    foreach one $found {if {[dict get $one alert]} {incr count}}
+    return $count
 }
 
 # 견준 결과를 사람이 읽을 글로.
