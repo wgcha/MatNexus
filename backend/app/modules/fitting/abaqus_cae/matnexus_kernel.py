@@ -10,6 +10,17 @@ from abaqus import mdb, session
 #: 가져오기가 잠깐 만드는 모델의 이름. 끝나면 지운다.
 SCRATCH = "MatNexus_import"
 
+#: 임시 모델에만 두는 요소 하나. 메시가 없으면 등록할 때마다 가져오기가 「Empty part PART-1」 경고 셋을
+#: 낸다(2026-12-28, 이슈 9). 재료만 복사하고 임시 모델은 지우므로 사람의 모델에는 안 들어간다.
+MESH = u"""*NODE
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 0., 1., 0.
+4, 0., 0., 1.
+*ELEMENT, TYPE=C3D4
+1, 1, 2, 3, 4
+"""
+
 
 def register(database, path, model_name, name):
     """`path` 의 재료 하나를 `model_name` 모델에 `name` 으로. 확인이 끝나기 전에는 그 모델을 안 건드린다.
@@ -36,8 +47,10 @@ def register(database, path, model_name, name):
     while scratch in database.models.keys():
         count += 1
         scratch = "%s_%d" % (SCRATCH, count)
+    whole = os.path.join(os.path.dirname(path), "import.inp")
+    core.write_text(whole, MESH + text)
     try:
-        database.ModelFromInputFile(name=scratch, inputFileName=path)
+        database.ModelFromInputFile(name=scratch, inputFileName=whole)
         materials = database.models[scratch].materials
         # 가져오기가 이름을 대문자로 바꿀 수 있다. 재료가 하나뿐이라 이름으로 찾지 않는다.
         if len(materials.keys()) != 1:

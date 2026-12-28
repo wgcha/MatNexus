@@ -53,11 +53,17 @@ class Mdb:
         self.models: dict[str, Any] = {"Model-1": Model()}
         self.drop: set[str] = set()
         self.read: str = ""
+        self.warnings: list[str] = []
         #: 재료 앞의 주석을 설명으로 옮기나(Abaqus/CAE User's Guide 가 그렇다고 한다).
         self.describes = True
 
     def ModelFromInputFile(self, name: str, inputFileName: str) -> Any:
-        self.read = Path(inputFileName).read_bytes().decode("ascii")
+        whole = Path(inputFileName).read_bytes().decode("ascii")
+        # 재료 앞에 메시가 올 수 있다. `read` 는 재료(와 그 앞의 주석)부터다.
+        at = min(x for x in (whole.find("**"), whole.find("*MATERIAL")) if x >= 0)
+        mesh, self.read = whole[:at], whole[at:]
+        if "*NODE\n" not in mesh or "*ELEMENT," not in mesh:
+            self.warnings.append("Empty part PART-1.")
         model = Model()
         parts: list[tuple[str, dict[str, str], list[tuple[float, ...]]]] = []
         for line in self.read.splitlines():

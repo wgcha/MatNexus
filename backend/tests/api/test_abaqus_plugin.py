@@ -146,6 +146,8 @@ def test_웹에서_받는_파일이_이름만_바뀌어_모델에_들어간다(
     assert got[1:] == want[1:]
     # 재료 앞의 한 줄이 Abaqus 재료의 설명이 된다.
     assert mdb.read.startswith("** MatNexus ") and "format abaqus" in mdb.read
+    # 임시 모델에 메시가 없으면 Abaqus 가 「Empty part」 경고를 낸다(이슈 9).
+    assert mdb.warnings == []
     # 임시 모델은 안 남는다.
     assert list(mdb.models) == ["Model-1"]
     assert list(mdb.models["Model-1"].materials) == [window.name.text]
