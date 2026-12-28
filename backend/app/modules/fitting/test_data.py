@@ -221,8 +221,37 @@ def _pending(db: Session, groups: Sequence[Group]) -> dict[uuid.UUID, Candidate]
     return out
 
 
-def _reason(kind: str, groups: Sequence[Group], pending: Sequence[Candidate]) -> str:
+def _other_family(material: Material, kind: str) -> str | None:
+    """이 시험을 카드로 만드는 재료 계열이 정해져 있고 이 재료가 그것이 아니면 그 까닭.
+
+    폼을 Polymer 로 등록한 압축 시험이 「진응력 곡선이 없습니다」 로만 보여, 재료 계열이
+    문제인 줄 알 수 없었다(2026-12-28).
+    """
+    rule = purposes.load_test_data().groups.get(kind)
+    if rule is None or not rule.families or material.family in rule.families:
+        return None
+    curved = [
+        family.capitalize()
+        for family, blocks in purposes.load_first_blocks().items()
+        if "hyperelastic" in blocks
+    ]
+    able = list(dict.fromkeys([*rule.families, *curved]))
+    if (material.family or "").capitalize() in able:
+        return None
+    return (
+        f"이 시험은 재료 계열이 {' · '.join(able)} 일 때만 자동으로 카드가 됩니다"
+        f"(이 재료는 {material.family or '계열 없음'})."
+    )
+
+
+def _reason(
+    material: Material, kind: str, groups: Sequence[Group], pending: Sequence[Candidate]
+) -> str:
     """이 원천으로 카드를 못 만드는 까닭."""
+    if pending or any(one.members for one in groups):
+        other = _other_family(material, kind)
+        if other:
+            return other
     if any(one.members for one in groups):
         return "채택한 처리 결과에 카드로 만들 곡선(진응력 - 소성변형률 등)이 없습니다."
     if pending:
@@ -260,7 +289,7 @@ def sources_of(db: Session, material: Material, groups: Sequence[Group]) -> list
             skipped += len(one.members) + one.skipped_unadopted - len(usable)
             if usable:
                 branches.append(Branch(one, bundles_of(usable)))
-        reason = _reason(kind.key, items, pending) if method is None else None
+        reason = _reason(material, kind.key, items, pending) if method is None else None
         out.append(Source(kind.key, kind.label, method, reason, branches, skipped))
     order = {
         one.test_type.key: (one.test_type.sort_order, one.test_type.key) for one in groups
