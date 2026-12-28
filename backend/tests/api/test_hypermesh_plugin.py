@@ -187,14 +187,16 @@ close $f
 
 
 @needs_tcl
-def test_BEGIN_없는_Radioss_파일은_고치지_않고_까닭을_알린다(
+def test_Radioss_는_BEGIN_이_있어_읽히고_없으면_까닭을_알린다(
     client: TestClient,
     db: Session,
     admin_headers: dict[str, str],
     address: str,
     tmp_path: Path,
 ) -> None:
-    """서버의 파일을 플러그인이 고치면 웹에서 받는 것과 달라진다(2026-12-28 사용자 결정)."""
+    """HyperMesh 가 `/BEGIN` 없는 파일을 거절해도 지금 서버의 파일은 등록된다(ADR 0104).
+
+    둘째는 `/BEGIN` 을 안 내는 옛 서버 — 파일을 고치지 않고 까닭만 알린다."""
     make_card(db)
     out = tcl(
         tmp_path,
@@ -205,13 +207,19 @@ set ::hm::profile {RadiossBlock Radioss2026}
 set row [lindex [::MatNexus::search ""] 0]
 set format [lindex [::MatNexus::choices $row openradioss ""] 0]
 puts [catch {::MatNexus::register $row $format openradioss mm_n_tonne} why]
+puts [llength $::hm::mats]
+rename ::MatNexus::deck ::MatNexus::real_deck
+proc ::MatNexus::deck {args} {
+    return [regsub -line {^/BEGIN} [::MatNexus::real_deck {*}$args] {#}]
+}
+puts [catch {::MatNexus::register $row $format openradioss mm_n_tonne} why]
 puts $why
-puts [string equal [lindex $::hm::calls 0 1] [::MatNexus::deck $format mm_n_tonne 1]]
+puts [llength $::hm::mats]
 """,
     ).splitlines()
-    assert out[0] == "1"
-    assert "/BEGIN 블록이 없습니다" in out[1]
-    assert out[2] == "1"
+    assert out[:3] == ["0", "1", "1"]
+    assert "/BEGIN 블록이 없습니다" in out[3]
+    assert out[4] == "1"
 
 
 @needs_tcl
