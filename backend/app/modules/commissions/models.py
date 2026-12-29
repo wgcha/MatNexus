@@ -118,7 +118,9 @@ class Commission(Base):
     lab_workspace_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
-    """받는 부서 — 측정하는 곳. 낸 사람이 고른다(측정 조직이 하나가 아니다)."""
+    """받는 부서 — 측정하는 곳. 낸 사람이 고른다(측정 조직이 하나가 아니다).
+
+    「물성카드 요청」 은 고르지 않는다 — 「자료 관리자」 자리로 간다(ADR 0106)."""
     sample_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey("samples.id", ondelete="RESTRICT"),

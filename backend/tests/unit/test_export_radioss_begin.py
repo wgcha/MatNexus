@@ -24,15 +24,7 @@ cards.load_builtin()
 CARDS = json.loads(
     (BACKEND / "tests" / "fixtures" / "export_twin_cards.json").read_text(encoding="utf-8")
 )["cards"]
-#: 확장의 셋(`_hill` · `_johnson_cook` · `_temperature`)은 아직 `/UNIT/1` 을 쓴다 — ADR 0104.
-KEYS = [
-    "openradioss",
-    "openradioss_elastic",
-    "openradioss_hyperelastic",
-    "openradioss_rate",
-    "openradioss_thermal",
-    "openradioss_viscoelastic",
-]
+KEYS = sorted(one.key for one in export.list_renderers() if one.key.startswith("openradioss"))
 
 CONFIRMED = """/BEGIN
 #Runname
@@ -58,7 +50,7 @@ def _decks(key: str, system: UnitSystem = MM_N_TONNE) -> list[str]:
 
 
 @pytest.mark.parametrize("key", KEYS)
-def test_Radioss_형식이_확인된_머리를_낸다(key: str) -> None:
+def test_모든_Radioss_형식이_확인된_머리를_낸다(key: str) -> None:
     made = _decks(key)
     assert made, "낼 수 있는 카드가 하나도 없으면 이 시험은 아무것도 안 본다"
     for text in made:

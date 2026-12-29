@@ -101,6 +101,7 @@ def _rows(
                 priority_label=PRIORITY_LABELS.get(one.priority, one.priority),
                 requester_workspace=WorkspaceRefOut(slug=requester.slug, name=requester.name),
                 lab_workspace=WorkspaceRefOut(slug=lab.slug, name=lab.name),
+                to_stewards=services.is_stewards(lab),
                 sample=(
                     SampleRefOut(
                         id=found[0].id,
@@ -311,7 +312,7 @@ def list_commissions(
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     size = clamp_limit(limit)
     items = list(db.scalars(query.order_by(Commission.seq.desc()).limit(size).offset(offset)))
-    sides = {one.id: services.side_of(db, one, user) for one in items}
+    sides = services.sides(db, items, user)
     return Page(
         items=_rows(db, items, user, sides=sides), total=int(total), limit=size, offset=offset
     )
@@ -324,7 +325,11 @@ def create_commission(
     db: Session = Depends(get_db),
 ) -> CommissionDetailOut:
     requester = services.requester_workspace(db, user)
-    lab = services.lab_workspace(db, payload.lab_workspace_slug)
+    lab = (
+        services.lab_workspace(db, payload.lab_workspace_slug)
+        if payload.lab_workspace_slug is not None
+        else services.stewards_workspace(db)
+    )
     sample = (
         services.visible_sample(db, user, payload.sample_id)
         if payload.sample_id is not None
@@ -422,9 +427,7 @@ def update_commission(
             status=422,
         )
     if payload.lab_workspace_slug is not None:
-        services.change_lab(
-            db, item, services.lab_workspace(db, payload.lab_workspace_slug), actor=user
-        )
+        services.change_lab(db, item, payload.lab_workspace_slug, actor=user)
     if "sample_plan" in sent:
         item.sample_plan = (payload.sample_plan or "").strip() or None
     if "due_on" in sent:
@@ -477,7 +480,7 @@ def assign(
         members = {user_id for user_id, _ in services.lab_members(db, item.lab_workspace_id)}
         if payload.assignee_id not in members:
             raise AppError(
-                "MNX-COMMISSIONS-0017", "담당자는 받는 부서의 멤버여야 합니다.", status=422
+                "MNX-COMMISSIONS-0017", "담당자는 받는 쪽 사람이어야 합니다.", status=422
             )
     item.assignee_id = payload.assignee_id
     audit.record_by_client(

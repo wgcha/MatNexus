@@ -71,7 +71,7 @@ EVENT_LABELS: dict[str, tuple[str, str]] = {
     ),
     "review.requested": (
         "확정 · 승인 요청",
-        "누군가 카드 확정이나 선언 값 승인을 요청했을 때 (자료 관리자)",
+        "누군가 카드 확정 · 선언 값 승인 · 물성카드를 요청했을 때 (자료 관리자)",
     ),
     "ai.confirmed": (
         "AI 가 확정 · 채택",

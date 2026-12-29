@@ -53,6 +53,8 @@ class CommissionOut(BaseModel):
     priority_label: str
     requester_workspace: WorkspaceRefOut
     lab_workspace: WorkspaceRefOut
+    to_stewards: bool
+    """받는 쪽이 부서가 아니라 **자료 관리자**인가 — 그러면 받는 쪽을 못 바꾼다(ADR 0106)."""
     sample: SampleRefOut | None
     """등록된 시료. 새 재료 의뢰면 비어 있고 `material_hint` 가 대신 말한다."""
     material_hint: str | None
@@ -194,7 +196,10 @@ class CommissionCreateRequest(BaseModel):
     purpose: str = Field(min_length=1)
     sample_id: uuid.UUID | None = None
     material_hint: str | None = Field(default=None, max_length=2000)
-    lab_workspace_slug: str = Field(min_length=1, max_length=100)
+    lab_workspace_slug: str | None = Field(default=None, min_length=1, max_length=100)
+    to_stewards: bool = False
+    """참이면 **자료 관리자**가 받는다 — 부서를 고르지 않는다(ADR 0106). 부서를 빠뜨린 것이
+    조용히 자료 관리자에게 가지 않게, 비워 두는 것과 따로 받는다."""
     sample_plan: str | None = Field(default=None, max_length=5000)
     due_on: date | None = None
     priority: str = "normal"
@@ -206,6 +211,10 @@ class CommissionCreateRequest(BaseModel):
     def _target(self) -> CommissionCreateRequest:
         if self.sample_id is None and not (self.material_hint or "").strip():
             raise ValueError("시료를 고르거나, 새 재료가 무엇인지 적어야 합니다.")
+        if self.to_stewards == (self.lab_workspace_slug is not None):
+            raise ValueError(
+                "받는 쪽은 하나여야 합니다 — 받는 부서를 고르거나 자료 관리자에게 보내세요."
+            )
         return self
 
 

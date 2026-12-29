@@ -101,7 +101,7 @@ export function useBaskets() {
   }
 }
 
-/** 마지막에 고른 값(단위계 · 받는 부서). 매번 같은 것을 다시 고르게 하지 않는다. */
+/** 마지막에 고른 값(단위계). 매번 같은 것을 다시 고르게 하지 않는다. */
 export function useRemembered(name: string) {
   const [stored, change] = useStored<string>(name)
   return [stored[0] ?? null, (value: string) => change(() => [value])] as const
