@@ -144,8 +144,9 @@ class TestDataCardIn(BaseModel):
     stat: Stat = "mean"
 
 
-def _purpose(key: str) -> purposes.PurposeDef:
-    found = next((one for one in purposes.load() if one.key == key), None)
+def _purpose(db: Session, key: str) -> purposes.PurposeDef:
+    targets = {one.key: one for one in renderers.all_renderers(db)}
+    found = next((one for one in purposes.current(db, targets) if one.key == key), None)
     if found is None:
         raise NotFound("MNX-FITTING-0056", "그런 사용목적이 없습니다.")
     return found
@@ -231,7 +232,7 @@ def test_data_of(
     """카드로 만들 수 있는 시험을 원천 · 방향/온도 · 시험일로 나눠 준다."""
     cards.load_builtin()
     fitting.load_builtin()
-    wanted = _purpose(purpose)
+    wanted = _purpose(db, purpose)
     material, groups = statistics_services.groups_for_material(db, user, material_id)
     sources = test_data.sources_of(db, material, groups, wanted)
 
@@ -356,7 +357,7 @@ def create_test_data_card(
     저장하지 않고** `MNX-FITTING-0058` 로 까닭(`details.reasons`)을 준다."""
     cards.load_builtin()
     fitting.load_builtin()
-    purpose = _purpose(payload.purpose)
+    purpose = _purpose(db, payload.purpose)
     material, groups = statistics_services.groups_for_material(db, user, payload.material_id)
     group = statistics_services.pick_group(
         groups, payload.test_type_key, payload.orientation, payload.temperature_k

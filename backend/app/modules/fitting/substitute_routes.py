@@ -96,7 +96,7 @@ def find_substitutes(
     if origin is None:
         raise NotFound("MNX-MATERIALS-0001", "재료를 찾을 수 없습니다.")
     formats = {one.key: one for one in renderers.all_renderers(db)}
-    table = purposes.resolve(purposes.load(), formats)
+    table = purposes.current(db, formats)
     wanted = next((one for one in table if one.key == purpose), None)
     target = (
         next((one for one in wanted.solvers if one.key == solver), None) if wanted else None

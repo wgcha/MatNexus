@@ -29798,6 +29798,34 @@
         "title": "PurposeChosenCardOut",
         "type": "object"
       },
+      "PurposeFormatIn": {
+        "properties": {
+          "levels": {
+            "additionalProperties": {
+              "enum": [
+                "full",
+                "basic",
+                "off"
+              ],
+              "type": "string"
+            },
+            "title": "Levels",
+            "type": "object"
+          },
+          "solver": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Solver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solver",
+          "levels"
+        ],
+        "title": "PurposeFormatIn",
+        "type": "object"
+      },
       "PurposeFormatOut": {
         "properties": {
           "card_code": {
@@ -29880,6 +29908,54 @@
         "title": "PurposeFormatOut",
         "type": "object"
       },
+      "PurposeIn": {
+        "properties": {
+          "addon": {
+            "default": false,
+            "title": "Addon",
+            "type": "boolean"
+          },
+          "basic_note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Basic Note",
+            "type": "string"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "hint": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "models": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Models",
+            "type": "string"
+          },
+          "plastic": {
+            "default": true,
+            "title": "Plastic",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "PurposeIn",
+        "type": "object"
+      },
       "PurposeMissingOut": {
         "properties": {
           "has_data": {
@@ -29904,6 +29980,24 @@
           "has_data"
         ],
         "title": "PurposeMissingOut",
+        "type": "object"
+      },
+      "PurposeOrderIn": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "PurposeOrderIn",
         "type": "object"
       },
       "PurposeOut": {
@@ -29986,6 +30080,154 @@
           "material_ids"
         ],
         "title": "PurposeReadinessRequest",
+        "type": "object"
+      },
+      "PurposeSettingFormatOut": {
+        "properties": {
+          "builtin": {
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "levels": {
+            "additionalProperties": {
+              "enum": [
+                "full",
+                "basic"
+              ],
+              "type": "string"
+            },
+            "title": "Levels",
+            "type": "object"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "solver": {
+            "title": "Solver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "builtin",
+          "requires",
+          "solver",
+          "levels",
+          "changed"
+        ],
+        "title": "PurposeSettingFormatOut",
+        "type": "object"
+      },
+      "PurposeSettingOut": {
+        "properties": {
+          "addon": {
+            "title": "Addon",
+            "type": "boolean"
+          },
+          "basic_note": {
+            "title": "Basic Note",
+            "type": "string"
+          },
+          "builtin": {
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "models": {
+            "title": "Models",
+            "type": "string"
+          },
+          "plastic": {
+            "title": "Plastic",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "hint",
+          "models",
+          "basic_note",
+          "plastic",
+          "addon",
+          "hidden",
+          "builtin",
+          "changed",
+          "empty"
+        ],
+        "title": "PurposeSettingOut",
+        "type": "object"
+      },
+      "PurposeSettingsOut": {
+        "properties": {
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSettingFormatOut"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSettingOut"
+            },
+            "title": "Purposes",
+            "type": "array"
+          },
+          "solvers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Solvers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "purposes",
+          "formats",
+          "solvers"
+        ],
+        "title": "PurposeSettingsOut",
         "type": "object"
       },
       "PurposeSolverOut": {
@@ -51644,6 +51886,299 @@
           }
         },
         "summary": "Purpose Readiness",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purpose-settings": {
+      "get": {
+        "description": "목적 전부와, 지금 쓸 수 있는 형식마다의 분류. 분류하지 않은 형식은 `levels` 가 빈다.",
+        "operationId": "read_purpose_settings_api_fitting_purpose_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Purpose Settings",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purpose-settings/formats/{key}": {
+      "delete": {
+        "description": "배포본의 분류로 되돌린다. 화면에서 등록한 형식이면 분류하지 않은 것이 된다.",
+        "operationId": "reset_format_api_fitting_purpose_settings_formats__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Format",
+        "tags": [
+          "fitting"
+        ]
+      },
+      "put": {
+        "description": "형식 하나를 분류한다 — 박스의 Xia 계수처럼 등록한 형식이 일반 화면에 서는 길.",
+        "operationId": "classify_format_api_fitting_purpose_settings_formats__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeFormatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Classify Format",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purpose-settings/order": {
+      "put": {
+        "description": "화면의 차례. 숨긴 것까지 전부 보낸다.",
+        "operationId": "order_purposes_api_fitting_purpose_settings_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Purposes",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purpose-settings/purposes": {
+      "post": {
+        "description": "목적을 더한다. 형식을 분류해 넣기 전에는 일반 화면에 안 선다.",
+        "operationId": "add_purpose_api_fitting_purpose_settings_purposes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Purpose",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purpose-settings/purposes/{key}": {
+      "delete": {
+        "description": "배포본의 목적은 처음 값으로(차례는 그대로), 화면에서 더한 목적은 지운다.",
+        "operationId": "reset_purpose_api_fitting_purpose_settings_purposes__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Purpose",
+        "tags": [
+          "fitting"
+        ]
+      },
+      "put": {
+        "operationId": "change_purpose_api_fitting_purpose_settings_purposes__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposeSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Purpose",
         "tags": [
           "fitting"
         ]

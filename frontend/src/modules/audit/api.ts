@@ -153,6 +153,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'data.edited_by_other': '남의 자료 고침',
   'export_format.held': '기본 형식 사용 중단',
   'export_format.released': '기본 형식 다시 사용',
+  'purpose.changed': '사용목적 변경',
+  'purpose.format_classified': '카드 형식 분류 변경',
   // 선언 물성 승인(ADR 0049) — 승인된 값은 등급이 한 단계 오른다. 풀림은 값을 고친 사람이 남긴다.
   'declared.approved': '선언 물성 승인',
   'declared.unapproved': '선언 물성 승인 거둠',

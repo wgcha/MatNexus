@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -25,8 +26,10 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.modules.fitting.models import PropertyCard
+from app.modules.fitting.models import PropertyCard, PurposeFormat, PurposeSetting
 from matcore import cards, export
 
 State = Literal["ready", "basic", "data", "none"]
@@ -45,6 +48,9 @@ class SolverDef(BaseModel):
     basic: list[str] = Field(default_factory=list)
     match: str = ""
     """서버에 등록한 정의를 이름으로 찾는다(`resolve`). key 는 서버마다 달라 표에 못 적는다."""
+    added: list[str] = Field(default_factory=list)
+    """관리 화면에서 이 목적에 더한 형식(`overlay`). **없는 카드를 요청할 때는 안 권한다** —
+    박스에만 쓰는 형식을 더했다고 강판의 요청서가 그 계수를 달라고 하면 안 된다."""
 
 
 class PurposeDef(BaseModel):
@@ -119,6 +125,129 @@ def resolve(
             )
         )
     return out
+
+
+def solver_key_of(label: str) -> str:
+    """새 솔버의 key — 같은 이름이면 같은 key 다(띄어쓰기 · 대소문자는 무시)."""
+    plain = "".join(label.casefold().split())
+    return f"solver_{hashlib.sha256(plain.encode()).hexdigest()[:8]}"
+
+
+def _classified(
+    purpose: PurposeDef, rows: list[PurposeFormat], renderers: dict[str, export.Renderer]
+) -> PurposeDef:
+    """배포본의 분류 위에 관리 화면의 분류를 얹는다. 배포본의 차례는 지킨다."""
+    solvers = {
+        one.key: one.model_copy(
+            update={"full": list(one.full), "basic": list(one.basic), "added": []}
+        )
+        for one in purpose.solvers
+    }
+    for row in rows:
+        level = (row.levels or {}).get(purpose.key)
+        if level not in ("full", "basic", "off"):
+            continue
+        shipped = False
+        for solver in solvers.values():
+            for name in ("full", "basic"):
+                keys: list[str] = getattr(solver, name)
+                if row.format_key not in keys:
+                    continue
+                shipped = True
+                if (solver.key, name) != (row.solver_key, level):
+                    keys.remove(row.format_key)
+        # 사용 중단됐거나 지운 형식은 없는 것이다 — 빈 솔버가 서지 않게.
+        if level == "off" or row.format_key not in renderers:
+            continue
+        target = solvers.setdefault(
+            row.solver_key,
+            SolverDef(key=row.solver_key, label=row.solver_label, full=[]),
+        )
+        keys = getattr(target, level)
+        if row.format_key not in keys:
+            keys.append(row.format_key)
+        if not shipped:
+            target.added.append(row.format_key)
+    kept = [one for one in solvers.values() if one.full or one.basic]
+    labels = {one.label.casefold() for one in kept}
+    return purpose.model_copy(
+        update={
+            "solvers": kept,
+            "unsupported": [
+                one for one in purpose.unsupported if one.casefold() not in labels
+            ],
+        }
+    )
+
+
+def overlay(
+    table: list[PurposeDef],
+    settings: list[PurposeSetting],
+    formats: list[PurposeFormat],
+    renderers: dict[str, export.Renderer],
+) -> list[tuple[PurposeDef, bool]]:
+    """관리 화면에서 고친 것까지 얹은 전체 표와, 일반 화면에서 숨겼는지.
+
+    배포본의 표를 갈아치우지 않고 **고친 칸만** 얹는다 — 다음 배포가 더한 형식 · 목적이
+    「한 번 고친 서버」 에서만 안 나오는 일이 없게.
+    """
+    rows = {one.key: one for one in settings}
+    known = {one.key for one in table}
+    every = [
+        *table,
+        *(
+            PurposeDef(
+                key=one.key,
+                label=one.label or one.key,
+                hint="",
+                models="",
+                basic_note="",
+                solvers=[],
+            )
+            for one in sorted(settings, key=lambda one: one.key)
+            if one.key not in known
+        ),
+    ]
+    out: list[tuple[int, int, PurposeDef, bool]] = []
+    for at, purpose in enumerate(every):
+        row = rows.get(purpose.key)
+        changed = {
+            name: value
+            for name in ("label", "hint", "models", "basic_note", "plastic", "addon")
+            if row is not None and (value := getattr(row, name)) is not None
+        }
+        made = _classified(purpose.model_copy(update=changed), formats, renderers)
+        order = row.sort_order if row is not None else None
+        out.append(
+            (
+                order if order is not None else len(every) + 1_000,
+                at,
+                made,
+                bool(row and row.hidden),
+            )
+        )
+    out.sort(key=lambda one: one[:2])
+    return [(purpose, hidden) for _, _, purpose, hidden in out]
+
+
+def everything(
+    db: Session, renderers: dict[str, export.Renderer]
+) -> list[tuple[PurposeDef, bool]]:
+    return overlay(
+        resolve(load(), renderers),
+        list(db.scalars(select(PurposeSetting))),
+        list(db.scalars(select(PurposeFormat).order_by(PurposeFormat.format_key))),
+        renderers,
+    )
+
+
+def current(db: Session, renderers: dict[str, export.Renderer]) -> list[PurposeDef]:
+    """**지금 이 서버의** 목적 표. 숨긴 것과 고를 솔버가 하나도 없는 것은 뺀다."""
+    return [
+        one
+        for one, hidden in everything(db, renderers)
+        if not hidden and (one.solvers or one.unsupported)
+    ]
 
 
 def load_properties() -> dict[str, PropertyDef]:
@@ -348,7 +477,10 @@ def assess(
                 state = "data"
             else:
                 state = "none"
-            wanted = wanted_format(formats, renderers, first or [])
+            asked = [one for one in formats if one.key not in solver.added]
+            if not any(one.level == "full" for one in asked):
+                asked = formats
+            wanted = None if state == "ready" else wanted_format(asked, renderers, first or [])
             solvers.append(
                 SolverState(solver.key, solver.label, state, tuple(formats), wanted)
             )

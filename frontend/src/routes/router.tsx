@@ -101,6 +101,7 @@ const EasyBasketsPage = lazy(() => import('@/modules/easy/EasyBasketsPage'))
 const EasyHyperMeshPage = lazy(() => import('@/modules/easy/EasyHyperMeshPage'))
 const EasyAnsysPage = lazy(() => import('@/modules/easy/EasyAnsysPage'))
 const EasyAbaqusPage = lazy(() => import('@/modules/easy/EasyAbaqusPage'))
+const PurposeSettingsPage = lazy(() => import('@/modules/easy/PurposeSettingsPage'))
 const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
 const CompositeOverviewPage = lazy(() => import('@/modules/composite/CompositeOverviewPage'))
@@ -192,6 +193,8 @@ export const router = createBrowserRouter([
           { path: 'easy/abaqus', element: <EasyAbaqusPage /> },
           // 관리 모드 — 우리 부서가 받은 의뢰를 상태로 모아 본다.
           { path: 'manage/requests', element: <RequestInboxPage /> },
+          // 일반 모드의 사용목적과, 형식마다 어느 목적의 카드인지(ADR 0108).
+          { path: 'manage/purposes', element: <PurposeSettingsPage /> },
           // 워크벤치 — 작업은 부서 안에서 함께 밀지만 **보기는 전원**이다(ADR 0035 3단계).
           // 목록의 기본이 내 부서 것이라 주소에 부서가 필요 없다.
           { path: 'workbench', element: <WorkbenchPage /> },

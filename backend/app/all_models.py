@@ -36,6 +36,8 @@ from app.modules.fitting.models import (
     ExportProfile,
     PropertyCard,
     PropertyCardRemark,
+    PurposeFormat,
+    PurposeSetting,
 )
 from app.modules.formulas.models import Formula
 from app.modules.grouping.models import GroupResult
@@ -144,6 +146,8 @@ __all__ = [
     "PropertyGroup",
     "PropertyGroupMember",
     "PropertyLink",
+    "PurposeFormat",
+    "PurposeSetting",
     "RefreshToken",
     "Sample",
     "SpCoreLink",
