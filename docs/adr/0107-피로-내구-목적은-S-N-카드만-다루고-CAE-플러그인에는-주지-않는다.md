@@ -12,8 +12,9 @@ S-N 곡선은 `extensions/fatigue` 가 피팅 · 그래프 · 덱까지 낸다. 
 
 ## 결정
 
-1. **목적 표에 `fatigue` 를 더한다**(`purposes.json`). 솔버는 S-N 형식이 있는 LS-DYNA · OptiStruct · Nastran 이다. ANSYS · Abaqus ·
-   HyperLife 는 형식이 없어 요청만 된다.
+1. **목적 표에 `fatigue` 를 더한다**(`purposes.json`). 솔버는 S-N 형식이 있는 LS-DYNA · OptiStruct · Nastran 이다. ANSYS · Abaqus 는
+   형식이 없어 요청만 된다. **HyperLife 는 관리 화면에서 등록한 정의를 찾는다** — 이름에 「HyperLife」 가 있고 S-N 블록을 읽는 것.
+   배포본에는 그 형식이 없고 key 도 서버마다 다르다. 등록한 것이 없으면 요청만 된다.
 2. **`addon` 목적은 달라고 할 때만 준다**(`addons=true`). CAE 플러그인은 받은 카드를 새 번호의 재료로 등록한다. S-N 카드를 그렇게 넣으면
    구조 재료에 붙지 않는다. 이미 설치된 플러그인을 고칠 수 없으므로 기본값을 「뺀다」 로 두고 웹 화면이 켠다.
 3. **피로 시험은 처리 · 채택 없이 쓴다.** 적은 응력 진폭 · 파단 수명이 곧 값이다(고급의 묶음과 같다). 둘 가운데 하나라도 없는

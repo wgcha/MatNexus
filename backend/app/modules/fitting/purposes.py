@@ -43,6 +43,8 @@ class SolverDef(BaseModel):
     label: str
     full: list[str]
     basic: list[str] = Field(default_factory=list)
+    match: str = ""
+    """서버에 등록한 정의를 이름으로 찾는다(`resolve`). key 는 서버마다 달라 표에 못 적는다."""
 
 
 class PurposeDef(BaseModel):
@@ -76,6 +78,47 @@ def load() -> list[PurposeDef]:
     """매번 읽는다 — 몇 KB 이고, 표를 고친 뒤 서버를 다시 띄우지 않아도 된다."""
     raw = json.loads(PURPOSES_FILE.read_text(encoding="utf-8"))
     return [PurposeDef.model_validate(one) for one in raw["purposes"]]
+
+
+def resolve(
+    table: list[PurposeDef], renderers: dict[str, export.Renderer]
+) -> list[PurposeDef]:
+    """`match` 솔버에 이 서버의 형식을 채운다. 맞는 것이 없으면 `unsupported` 로 내린다 —
+    고를 수 있는 것처럼 세워 두면 카드 단계에 가서야 형식이 없음을 안다."""
+
+    def plain(text: str) -> str:
+        return "".join(text.casefold().split())
+
+    out: list[PurposeDef] = []
+    for purpose in table:
+        blocks = {
+            need.block
+            for solver in purpose.solvers
+            for key in solver.full
+            if key in renderers
+            for need in renderers[key].needs
+        }
+        solvers: list[SolverDef] = []
+        absent: list[str] = []
+        for solver in purpose.solvers:
+            if solver.match:
+                found = [
+                    one.key
+                    for one in renderers.values()
+                    if solver.match in plain(f"{one.key} {one.label}")
+                    and any(need.block in blocks for need in one.needs)
+                ]
+                if not found:
+                    absent.append(solver.label)
+                    continue
+                solver = solver.model_copy(update={"full": [*solver.full, *found]})
+            solvers.append(solver)
+        out.append(
+            purpose.model_copy(
+                update={"solvers": solvers, "unsupported": [*purpose.unsupported, *absent]}
+            )
+        )
+    return out
 
 
 def load_properties() -> dict[str, PropertyDef]:

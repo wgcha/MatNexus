@@ -127,6 +127,7 @@ def list_purposes(
         default=False, description="구조 재료에 덧붙이는 카드의 목적(피로 · 내구)도 줄지"
     ),
     user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ) -> list[PurposeOut]:
     """사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다."""
     return [
@@ -139,7 +140,9 @@ def list_purposes(
             unsupported=one.unsupported,
             solvers=[PurposeSolverOut(key=s.key, label=s.label) for s in one.solvers],
         )
-        for one in purposes.load()
+        for one in purposes.resolve(
+            purposes.load(), {one.key: one for one in renderers.all_renderers(db)}
+        )
         if addons or not one.addon
     ]
 
@@ -247,10 +250,14 @@ def purpose_readiness(
         )
     }
 
-    table = [one for one in purposes.load() if payload.addons or not one.addon]
     first = purposes.load_first_blocks()
     addon_tests = {key for one in purposes.load() if one.addon for key in one.tests}
     targets = {one.key: one for one in renderers.all_renderers(db)}
+    table = [
+        one
+        for one in purposes.resolve(purposes.load(), targets)
+        if payload.addons or not one.addon
+    ]
     out: list[MaterialPurposesOut] = []
     for material_id in ids:
         material = materials.get(material_id)

@@ -154,6 +154,46 @@ def test_피로_시험을_응력비로_나눠_고르고_S_N_카드와_덱이_나
     assert row["chosen"]["lacks"] == ["인장강도 (UTS)"]
 
 
+def test_서버에_등록한_HyperLife_정의가_있으면_그것으로_받는다(
+    client: TestClient, admin_headers: Headers, material: str
+) -> None:
+    """형식 key 는 서버마다 다르다 — 이름과 읽는 블록으로 찾는다. 없으면 요청만 된다."""
+
+    def fatigue() -> Any:
+        rows = client.get("/api/fitting/purposes?addons=true", headers=admin_headers).json()
+        return next(one for one in rows if one["key"] == "fatigue")
+
+    def register(key: str, label: str, block: str, value: str) -> None:
+        made = client.post(
+            "/api/fitting/export-profiles",
+            json={
+                "key": key,
+                "label": label,
+                "definition": {
+                    "extension": "xml",
+                    "describe": "시험용",
+                    "keywords": ["<Material>"],
+                    "needs": [{"block": block, "values": [value]}],
+                    "lines": [{"text": f"<Material>{{{block}.{value}}}</Material>"}],
+                },
+            },
+            headers=admin_headers,
+        )
+        assert made.status_code == 201, made.text
+
+    register("hl_elastic", "HyperLife 탄성", "elastic", "youngs_modulus")
+    assert "HyperLife" in fatigue()["unsupported"]
+    register("deck_1a2b", "Hyper Life S-N", "sn_curve", "basquin_a")
+    assert "HyperLife" not in fatigue()["unsupported"]
+    assert "hyperlife" in {one["key"] for one in fatigue()["solvers"]}
+
+    card = _make(client, admin_headers, material)
+    _, state = _fatigue(client, admin_headers, material, card["id"])
+    assert [(one["key"], one["ready"]) for one in state["hyperlife"]["formats"]] == [
+        ("deck_1a2b", True)
+    ]
+
+
 def test_피로_시험은_다른_목적의_기본이_되지_않는다(
     client: TestClient, admin_headers: Headers, material: str
 ) -> None:
