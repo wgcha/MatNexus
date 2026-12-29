@@ -28,6 +28,14 @@ from app.database import Base
 #: 부서 역할 (D12). 시스템 역할은 User.is_system_admin 이 갖는다.
 WORKSPACE_ROLES = ("member", "manager")
 
+#: 부서가 아니라 **「자료 관리자 전원」 을 가리키는 자리**(ADR 0106). 의뢰의 받는 쪽은 부서를
+#: 가리켜야 해서(NOT NULL) 한 줄을 둔다. 멤버로 채우지 않는다 — 누가 받는지는 언제나
+#: `User.is_data_manager` 가 정한다. 부서 목록 · 조직도 · 내보내기에는 안 나온다.
+KIND_STEWARDS = "stewards"
+
+#: 사람이 만들 수 없는 모양(`SLUG_PATTERN` 은 밑줄로 시작하지 못한다) — 부서 주소와 안 겹친다.
+STEWARDS_SLUG = "_data-stewards"
+
 
 class Workspace(Base):
     __tablename__ = "workspaces"
@@ -39,7 +47,8 @@ class Workspace(Base):
     """URL에 쓰는 이름. 바뀔 수 있으므로 참조 키로 쓰지 않는다."""
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(20), default="org")
-    """org(부서) | personal(개인 공간). 개인 공간은 Phase 1에서 자동 생성한다."""
+    """org(부서) | personal(개인 공간) | stewards(자료 관리자 전원, `KIND_STEWARDS`).
+    개인 공간은 Phase 1에서 자동 생성한다."""
 
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),

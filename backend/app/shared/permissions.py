@@ -39,7 +39,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Select, or_, select
+from sqlalchemy import ColumnElement, Select, and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import User
@@ -51,7 +51,7 @@ from app.modules.pipelines.models import PipelineConnector
 from app.modules.processing.models import ProcessingRecipe, ProcessingResult
 from app.modules.tests.models import FormatProfile, TestRun, TestType
 from app.modules.workbench.models import WorkbenchRun
-from app.modules.workspaces.models import Workspace, WorkspaceMember
+from app.modules.workspaces.models import KIND_STEWARDS, Workspace, WorkspaceMember
 from app.shared import audit
 from app.shared.errors import AppError, Forbidden, NotFound
 
@@ -213,6 +213,19 @@ def visible_commissions(db: Session, user: User) -> Select[tuple[Commission]]:
     if user.is_system_admin:
         return query
     return query.where(or_(Commission.status != "draft", Commission.created_by_id == user.id))
+
+
+def receiving_workspace_ids(user: User) -> Select[tuple[uuid.UUID]]:
+    """이 사람이 **받는 쪽**인 자리 — 속한 부서. 자료 관리자면 그 자리도(ADR 0106).
+
+    의뢰 목록 · 홈의 수 · 어느 쪽인지 판정이 함께 쓴다. 「자료 관리자」 자리는 멤버십을 보지
+    않는다 — 자료 관리자를 그만두면 그 순간 받는 쪽이 아니어야 한다.
+    """
+    member = select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id)
+    mine = and_(Workspace.kind != KIND_STEWARDS, Workspace.id.in_(member))
+    if user.is_data_manager:
+        return select(Workspace.id).where(or_(mine, Workspace.kind == KIND_STEWARDS))
+    return select(Workspace.id).where(mine)
 
 
 def visible_material_ids(db: Session, user: User) -> Select[tuple[uuid.UUID]]:

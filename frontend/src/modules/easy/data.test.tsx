@@ -91,7 +91,6 @@ beforeEach(() => {
   rows = ['a', 'b'].map((id) => material(id, 'data', [format('dyna', 'full', null)]))
   get.mockImplementation((path: string) => {
     if (path === '/fitting/purposes') return Promise.resolve([DROP])
-    if (path === '/workspaces/options') return Promise.resolve([])
     if (path.startsWith('/fitting/test-data?')) return Promise.resolve(data)
     return Promise.reject(new Error(`모르는 주소 ${path}`))
   })

@@ -33,8 +33,13 @@ from app.modules.commissions.schemas import CommissionItemIn
 from app.modules.fitting.models import PropertyCard
 from app.modules.materials.models import Material, Sample, Specimen
 from app.modules.tests.models import TestRun, TestType
-from app.modules.workspaces.models import Workspace, WorkspaceMember
-from app.shared import commission_due, conditions, permissions
+from app.modules.workspaces.models import (
+    KIND_STEWARDS,
+    STEWARDS_SLUG,
+    Workspace,
+    WorkspaceMember,
+)
+from app.shared import commission_due, conditions, permissions, steward_notice
 from app.shared.commission_due import due_soon
 from app.shared.errors import AppError, Forbidden, NotFound
 from matcore import cards
@@ -80,16 +85,24 @@ def get(db: Session, user: User, commission_id: uuid.UUID) -> Commission:
 
 def side_of(db: Session, item: Commission, user: User) -> str:
     """이 사람은 이 건에서 어느 쪽인가 — `requester` · `lab` · `both` · `viewer`."""
+    return sides(db, [item], user)[item.id]
+
+
+def sides(db: Session, items: list[Commission], user: User) -> dict[uuid.UUID, str]:
+    """건마다 `side_of`. **소속은 한 번만 읽는다** — 목록이 N+1 이 되지 않게.
+
+    받는 쪽은 받는 부서 사람, 자료 관리자에게 간 건이면 자료 관리자다(ADR 0106)."""
     mine = set(permissions.my_workspace_ids(db, user))
-    requester = item.requester_workspace_id in mine or item.created_by_id == user.id
-    lab = item.lab_workspace_id in mine
-    if requester and lab:
-        return "both"
-    if requester:
-        return "requester"
-    if lab:
-        return "lab"
-    return "viewer"
+    receiving = set(db.scalars(permissions.receiving_workspace_ids(user)))
+    out: dict[uuid.UUID, str] = {}
+    for one in items:
+        requester = one.requester_workspace_id in mine or one.created_by_id == user.id
+        lab = one.lab_workspace_id in receiving
+        if requester and lab:
+            out[one.id] = "both"
+        else:
+            out[one.id] = "requester" if requester else "lab" if lab else "viewer"
+    return out
 
 
 def can_comment(side: str, user: User) -> bool:
@@ -243,9 +256,30 @@ def candidate_runs(
 
 def lab_workspace(db: Session, slug: str) -> Workspace:
     workspace = db.scalar(select(Workspace).where(Workspace.slug == slug))
-    if workspace is None or not workspace.is_active:
+    if workspace is None or not workspace.is_active or is_stewards(workspace):
         raise NotFound("MNX-COMMISSIONS-0002", f"받는 부서를 찾을 수 없습니다: {slug}")
     return workspace
+
+
+def is_stewards(workspace: Workspace) -> bool:
+    return workspace.kind == KIND_STEWARDS
+
+
+def stewards_workspace(db: Session) -> Workspace:
+    """「자료 관리자」 자리 — 없으면 만든다. **마이그레이션 없이** 첫 요청이 한 줄을 만든다.
+
+    두 사람이 동시에 첫 요청을 내도 한 줄이다(`ON CONFLICT DO NOTHING`). commit 은 부르는 쪽.
+    """
+    query = select(Workspace).where(Workspace.slug == STEWARDS_SLUG)
+    found = db.scalar(query)
+    if found is not None:
+        return found
+    db.execute(
+        postgresql.insert(Workspace)
+        .values(slug=STEWARDS_SLUG, name="자료 관리자", kind=KIND_STEWARDS)
+        .on_conflict_do_nothing(index_elements=[Workspace.slug])
+    )
+    return db.scalars(query).one()
 
 
 def requester_workspace(db: Session, user: User) -> Workspace:
@@ -459,16 +493,25 @@ def auto_start(db: Session, item: Commission, *, actor: User) -> None:
         move(db, item, actor=actor, target="in_progress", note="시험이 붙어 저절로 옮김")
 
 
-def change_lab(db: Session, item: Commission, lab: Workspace, *, actor: User) -> None:
+def change_lab(db: Session, item: Commission, slug: str, *, actor: User) -> None:
     """받는 부서를 바꾼다 — 담당자를 비우고, 이력에 남기고, 낸 건이면 새 부서에 알린다
     (2026-12-22, 기능 점검 E2).
 
     전에는 칸만 바뀌어 옛 부서의 담당자가 남았고(기한 알림이 그 사람에게만 갔다), 새 부서
     관리자는 의뢰가 온 줄 몰랐고, 이력에는 아무것도 없었다.
+
+    자료 관리자에게 간 건은 못 바꾼다 — 받는 쪽을 사람이 고르지 않는 요청이다(ADR 0106).
     """
-    if lab.id == item.lab_workspace_id:
-        return
     before = db.get(Workspace, item.lab_workspace_id)
+    if before is not None and before.slug == slug:
+        return
+    if before is not None and is_stewards(before):
+        raise AppError(
+            "MNX-COMMISSIONS-0034",
+            "물성카드 요청은 자료 관리자가 받습니다 — 받는 쪽을 바꿀 수 없습니다.",
+            status=422,
+        )
+    lab = lab_workspace(db, slug)
     item.lab_workspace_id = lab.id
     item.assignee_id = None
     move(
@@ -512,7 +555,24 @@ def release_runs(db: Session, item: Commission, *, actor: User) -> int:
 
 
 def notify_submitted(db: Session, item: Commission, actor: User) -> None:
-    """받는 부서 관리자에게. 알림 모듈의 함수는 못 부르므로 큐에 직접 넣는다(`kinds`)."""
+    """받는 부서 관리자에게. 알림 모듈의 함수는 못 부르므로 큐에 직접 넣는다(`kinds`).
+
+    자료 관리자에게 간 건은 자료 관리자 전원에게(없으면 시스템 관리자). **사건은 「확정 ·
+    승인 요청」 이다** — 「새 측정 의뢰」 규칙은 부서 관리자에게만 있어서, 그것으로 보내면 이미
+    자료 관리자인 사람에게는 조용히 안 간다.
+    """
+    lab = db.get(Workspace, item.lab_workspace_id)
+    if lab is not None and is_stewards(lab):
+        steward_notice.notify_stewards(
+            db,
+            event_kind=steward_notice.REVIEW_REQUESTED,
+            key=f"commission:{item.id}:submitted:{item.status_at.isoformat()}",
+            title=f"물성카드 요청 #{item.seq}: {item.title}",
+            body=f"{actor.display_name} 님이 냈습니다.",
+            link=f"/commissions/{item.id}",
+            exclude=actor.id,
+        )
+        return
     managers = db.scalars(
         select(WorkspaceMember.user_id).where(
             WorkspaceMember.workspace_id == item.lab_workspace_id,
@@ -666,6 +726,11 @@ def samples(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, tuple[Sample, M
 
 
 def lab_members(db: Session, workspace_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
+    """담당자 후보 — 받는 부서 멤버. 자료 관리자에게 간 건이면 자료 관리자."""
+    lab = db.get(Workspace, workspace_id)
+    if lab is not None and is_stewards(lab):
+        found = names(db, set(steward_notice.steward_ids(db)))
+        return sorted(found.items(), key=lambda one: one[1])
     rows = db.execute(
         select(User.id, User.display_name)
         .join(WorkspaceMember, WorkspaceMember.user_id == User.id)
@@ -732,23 +797,24 @@ def specimen_names(db: Session, runs: list[TestRun]) -> dict[uuid.UUID, str]:
 
 def scope_clause(db: Session, user: User, scope: str) -> Any:
     """목록 탭 — `ours`(우리 부서가 낸 것·받은 것) · `mine`(내가 낸 것) ·
-    `received`(우리 부서가 받은 것) · `all`(전사).
+    `received`(우리 부서가 받은 것, 자료 관리자면 자료 관리자가 받은 것도) · `all`(전사).
 
     **`ours` 가 전에는 「전체」 였다.** 보는 범위가 곧 두 쪽이었으므로 「전체」 가 곧 우리
     부서 것이었다. 보기를 전원에게 연 뒤(ADR 0035 3단계) 「전체」 는 정말 전사가 됐고,
     게시판이 매일 보던 모양을 지키려고 그 자리를 이름을 붙여 남겼다.
     """
     mine = select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id)
+    receiving = permissions.receiving_workspace_ids(user)
     if scope == "ours":
         return or_(
             Commission.requester_workspace_id.in_(mine),
-            Commission.lab_workspace_id.in_(mine),
+            Commission.lab_workspace_id.in_(receiving),
             Commission.created_by_id == user.id,
         )
     if scope == "mine":
         return Commission.created_by_id == user.id
     if scope == "received":
-        return and_(Commission.lab_workspace_id.in_(mine), Commission.status != "draft")
+        return and_(Commission.lab_workspace_id.in_(receiving), Commission.status != "draft")
     if scope == "all":
         return None
     raise AppError("MNX-COMMISSIONS-0013", "허용되지 않는 범위입니다.", status=422)

@@ -176,7 +176,7 @@ export default function CommissionDetailPage() {
                 )}
                 {!detail.sample && !detail.can_resolve && (
                   <p className="text-muted-foreground mt-1 text-xs">
-                    받는 부서가 접수한 뒤 재료·시료를 등록해 이 의뢰에 잇습니다.
+                    받는 쪽이 접수한 뒤 재료·시료를 등록해 이 의뢰에 잇습니다.
                   </p>
                 )}
                 {detail.sample_plan && (
@@ -262,7 +262,7 @@ export default function CommissionDetailPage() {
           ) : (
             <p className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
               읽기만 됩니다 — 이 의뢰는 낸 부서({detail.requester_workspace.name})와 받는
-              부서({detail.lab_workspace.name})가 움직이고 말을 보탭니다. 물을 것이 있으면 낸
+              쪽({detail.lab_workspace.name})이 움직이고 말을 보탭니다. 물을 것이 있으면 낸
               사람({detail.created_by ?? '—'})에게 직접 물어 주세요.
             </p>
           )}
@@ -621,7 +621,7 @@ function ActionBox({ detail, onDone }: { detail: CommissionDetail; onDone: () =>
         placeholder={
           detail.allowed.length > 0
             ? '언제쯤인지, 왜인지, 어디서 보는지 — 상태를 옮길 때 함께 남습니다.'
-            : '덧붙일 말을 남깁니다. 상태는 받는 부서와 낸 사람이 옮깁니다.'
+            : '덧붙일 말을 남깁니다. 상태는 받는 쪽과 낸 사람이 옮깁니다.'
         }
       />
       <ErrorNotice error={error} className="mt-2" />
@@ -708,7 +708,8 @@ function EditDialog({
         sample_plan: samplePlan.trim() || null,
         due_on: dueOn || null,
         priority,
-        lab_workspace_slug: lab,
+        // 자료 관리자가 받는 건은 받는 쪽을 못 바꾼다(ADR 0106) — 안 보낸다.
+        ...(detail.to_stewards ? {} : { lab_workspace_slug: lab }),
         material_hint: detail.sample ? detail.material_hint : materialHint.trim() || null,
         items: items.map((one) =>
           toPayload(one, testTypes.find((type) => type.key === one.test_type_key))
@@ -763,16 +764,18 @@ function EditDialog({
                 <option value="urgent">급함</option>
               </select>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-lab">받는 부서</Label>
-              <select id="edit-lab" className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm" value={lab} onChange={(event) => setLab(event.target.value)}>
-                {(labs.data ?? [{ slug: detail.lab_workspace.slug, path: detail.lab_workspace.name }]).map((one) => (
-                  <option key={one.slug} value={one.slug}>
-                    {one.path}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!detail.to_stewards && (
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-lab">받는 부서</Label>
+                <select id="edit-lab" className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm" value={lab} onChange={(event) => setLab(event.target.value)}>
+                  {(labs.data ?? [{ slug: detail.lab_workspace.slug, path: detail.lab_workspace.name }]).map((one) => (
+                    <option key={one.slug} value={one.slug}>
+                      {one.path}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
         <ErrorNotice error={error} />

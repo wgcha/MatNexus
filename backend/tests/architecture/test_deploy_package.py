@@ -253,7 +253,8 @@ def test_새_설치도_배포의_씨앗을_심는다() -> None:
 
 def test_간이_운영_스크립트는_화면에_영어만_낸다() -> None:
     """운영 서버의 콘솔에서 한글이 깨져 보였다(2026-12-28). 주석은 한글로 둔다."""
-    text = (DEPLOY_SCRIPTS / "pilot.ps1").read_text(encoding="utf-8-sig")
-    code = text.split("#>", 1)[1].splitlines()
-    shown = [line for line in code if not line.strip().startswith("#") and not line.isascii()]
-    assert not shown, shown
+    for name in ("pilot.ps1", "remove_pilot.ps1"):
+        text = (DEPLOY_SCRIPTS / name).read_text(encoding="utf-8-sig")
+        code = text.split("#>", 1)[1].splitlines()
+        shown = [line for line in code if not line.strip().startswith("#") and not line.isascii()]
+        assert not shown, (name, shown)

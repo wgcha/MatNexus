@@ -317,7 +317,7 @@ def render_dyna_hill(deck: Deck) -> Rendered:
         "/MAT/LAW43(HILL_TAB) + /FUNCT — r00·r45·r90 과 표 경화. **쉘 전용**(/PROP/TYPE9·10). "
         "이방성 카드에 MD 카드를 짝으로 골라 낸다."
     ),
-    keywords=("/MAT/LAW43", "/FUNCT/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW43", "/FUNCT/", "/BEGIN", "/END"),
     needs=_needs(density=True),
 )
 def render_openradioss_hill(deck: Deck) -> Rendered:
@@ -339,7 +339,7 @@ def render_openradioss_hill(deck: Deck) -> Rendered:
     assert youngs is not None and poisson is not None and density is not None
     points, notes = prepare(deck.pairs("table", "plastic_strain", "true_stress"))
     fid = deck.solver_id
-    lines = _radioss._starter(deck)
+    lines = _radioss._begin_starter(deck)
     lines.append(
         "# Hill48 from Lankford r00/r45/r90 as measured. SHELLS ONLY (/PROP/TYPE9 or 10)."
     )
@@ -348,7 +348,7 @@ def render_openradioss_hill(deck: Deck) -> Rendered:
     lines.extend(rate)
     flat, said = flat_elastic_lines(deck, "#", "LAW43")
     lines.extend(flat)
-    lines.append(f"/MAT/LAW43/{deck.solver_id}/1")
+    lines.append(f"/MAT/LAW43/{deck.solver_id}")
     lines.append(deck.name)
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))
