@@ -23925,7 +23925,7 @@ export interface components {
              * @default {}
              */
             conditions: {
-                [key: string]: number;
+                [key: string]: boolean | number | string;
             };
             /**
              * Creates Specimen

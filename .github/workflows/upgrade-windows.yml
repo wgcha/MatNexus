@@ -26,8 +26,8 @@ jobs:
         include:
           # 사용자 서버의 운영판(2026-12-29 확인) — 마이그레이션 둘이 더 돈다.
           - { version: v1.344.0, base: 4fa1304 }
-          # 포크가 갈라진 자리 — 새 마이그레이션이 없다.
-          - { version: v1.355.0, base: 19e964d }
+          # 합쳐 둔 원본의 최신 — 새 마이그레이션이 없다.
+          - { version: v1.356.0, base: efc7213 }
     defaults:
       run:
         shell: pwsh
