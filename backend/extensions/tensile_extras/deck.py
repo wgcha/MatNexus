@@ -436,7 +436,7 @@ def render_nastran_temperature(deck: Deck) -> Rendered:
         "/MAT/LAW109 + /TABLE/1(기준 곡선) + /TABLE/1(온도 → 곡선) + /FUNCT — 온도별 소성 표. "
         "해석 온도는 T0 칸이나 /HEAT/MAT 이 준다."
     ),
-    keywords=("/MAT/LAW109", "/TABLE/1/", "/FUNCT/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW109", "/TABLE/1/", "/FUNCT/", "/BEGIN", "/END"),
     needs=(
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
         _NEEDS_TEMPERATURE,
@@ -464,7 +464,7 @@ def render_openradioss_temperature(deck: Deck) -> Rendered:
     reference_table, temperature_table = base + 1, base + 2
     fids = [base + 10 + index for index in range(len(curves))]
 
-    lines = _radioss._starter(deck)
+    lines = _radioss._begin_starter(deck)
     lines.append(f"# {_summary(deck, curves)}")
     lines.append(f"# {_KELVIN}")
     lines.append(f"# Tref = {reference:.6g} K (lowest). T0 blank = Tref; Cp = 0 = isothermal.")
@@ -475,7 +475,7 @@ def render_openradioss_temperature(deck: Deck) -> Rendered:
     flat, said = flat_elastic_lines(deck, "#", "LAW109")
     lines.extend(flat)
     notes.extend(said)
-    lines.append(f"/MAT/LAW109/{deck.solver_id}/1")
+    lines.append(f"/MAT/LAW109/{deck.solver_id}")
     lines.append(deck.name)
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))

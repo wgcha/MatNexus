@@ -12590,7 +12590,7 @@
         "keywords": [
           "/MAT/LAW43",
           "/FUNCT/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -12632,10 +12632,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# Hill48 from Lankford r00/r45/r90 as measured. SHELLS ONLY (/PROP/TYPE9 or 10)."
@@ -12661,7 +12661,7 @@
             "note": "온도별 탄성 표가 있는데 LAW43 의 E · nu 칸은 상수 하나입니다 — 블록의 대푯값(가장 낮은 온도)을 썼습니다."
           },
           {
-            "text": "/MAT/LAW43/{id}/1"
+            "text": "/MAT/LAW43/{id}"
           },
           {
             "text": "{name}"
@@ -14442,7 +14442,7 @@
         "describe": "/MAT/LAW2(PLAS_JOHNS) — σ=(a+b·εp^n)(1+c·ln ε̇*). 온도항은 비운다(T_melt 가 비면 꺼진다). c 는 속도 묶음이 있으면 채우고, 없으면 0(준정적)으로 두고 덱에 적는다.",
         "keywords": [
           "/MAT/LAW2/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -14490,14 +14490,14 @@
             "text": "#RADIOSS STARTER"
           },
           {
-            "text": "# MatNexus — {name}"
+            "text": "## MatNexus — {name}"
           },
           {
             "block": "provenance",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# sigma = (a + b*eps_p^n) * (1 + c*ln(eps_dot/eps_dot0)) - temperature term off"
@@ -14524,7 +14524,7 @@
             "note": "온도별 탄성 표가 있는데 LAW2 의 E · nu 칸은 상수 하나입니다 — 블록의 대푯값(가장 낮은 온도)을 썼습니다."
           },
           {
-            "text": "/MAT/LAW2/{id}/1"
+            "text": "/MAT/LAW2/{id}"
           },
           {
             "text": "{name}"
@@ -17423,7 +17423,7 @@
           "/MAT/LAW109",
           "/TABLE/1/",
           "/FUNCT/",
-          "/UNIT/1",
+          "/BEGIN",
           "/END"
         ],
         "needs": [
@@ -17482,10 +17482,10 @@
           },
           {
             "block": "header",
-            "comment": "#"
+            "comment": "##"
           },
           {
-            "block": "radioss_unit"
+            "block": "radioss_begin"
           },
           {
             "text": "# Temperature dependent plasticity: {count(curves)} temperatures ({first(curves, _key):.5g} ~ {last(curves, _key):.5g} K), tabular."
@@ -17510,7 +17510,7 @@
             "note": "온도별 탄성 표가 있는데 LAW109 의 E · nu 칸은 상수 하나입니다 — 블록의 대푯값(가장 낮은 온도)을 썼습니다."
           },
           {
-            "text": "/MAT/LAW109/{id}/1"
+            "text": "/MAT/LAW109/{id}"
           },
           {
             "text": "{name}"
