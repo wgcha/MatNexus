@@ -192,12 +192,14 @@ export function BlockPlotView({
   spec,
   values,
   rows,
+  startOpen = false,
 }: {
   spec: BlockSpec
   values: Record<string, unknown>
   rows: Record<string, unknown>[]
+  startOpen?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const plot = spec.plot
   if (!plot) return null
   const xColumn = spec.rows.find((one) => one.key === plot.x)
@@ -267,12 +269,15 @@ export function CardBlocks({
   card,
   canRemoveRemark,
   onRemoveRemark,
+  plotsOpen,
 }: {
   specs: BlockSpec[]
   card: PropertyCard
   /** 사람이 남긴 코멘트를 지울 수 있나 — 주면 그 줄에 지우기 단추가 선다(판정은 서버). */
   canRemoveRemark?: (remark: Remark) => boolean
   onRemoveRemark?: (remark: Remark) => void
+  /** 그래프를 펴 둔 채로 시작하나 — 카드 하나만 보는 화면(일반 모드)이 켠다. */
+  plotsOpen?: boolean
 }) {
   const blocks = (card.blocks ?? {}) as Record<string, Record<string, unknown>>
   const present = specs.filter((spec) => blocks[spec.key])
@@ -316,7 +321,7 @@ export function CardBlocks({
               )}
             </div>
             <Values spec={spec} values={values} />
-            {spec.plot && <BlockPlotView spec={spec} values={values} rows={rows} />}
+            {spec.plot && <BlockPlotView spec={spec} values={values} rows={rows} startOpen={plotsOpen} />}
             <Rows columns={spec.rows} rows={rows} />
             {notes.map((note, index) => (
               <p key={index} className="text-muted-foreground mt-1 text-xs">

@@ -20840,6 +20840,11 @@ export interface components {
         };
         /** PurposeReadinessRequest */
         PurposeReadinessRequest: {
+            /**
+             * Addons
+             * @default false
+             */
+            addons: boolean;
             /** Card Ids */
             card_ids?: string[];
             /** Material Ids */
@@ -31229,7 +31234,10 @@ export interface operations {
     };
     list_purposes_api_fitting_purposes_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 구조 재료에 덧붙이는 카드의 목적(피로 · 내구)도 줄지 */
+                addons?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -31243,6 +31251,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurposeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

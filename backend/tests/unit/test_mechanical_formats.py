@@ -85,12 +85,13 @@ def _texts(key: str) -> list[str]:
 
 
 def _keys(solver_key: str) -> list[str]:
+    """플러그인이 받을 수 있는 형식 — 덧붙이는 카드(피로)의 목적은 서버가 안 준다(ADR 0107)."""
     return sorted(
         {
             key
             for one in purposes.load()
             for solver in one.solvers
-            if solver.key == solver_key
+            if solver.key == solver_key and not one.addon
             for key in [*solver.full, *solver.basic]
         }
     )

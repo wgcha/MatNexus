@@ -59,7 +59,8 @@ class TestDataRunOut(BaseModel):
     code: str
     name: str
     adopted: bool
-    """채택한 결과가 있나. 아니면 카드를 만들 때 기본 처리를 돌린다."""
+    """채택한 결과가 있나(표로 적은 시험은 채택할 것이 없어 늘 참). 아니면 카드를 만들 때 기본
+    처리를 돌린다."""
 
 
 class TestDataBundleOut(BaseModel):
@@ -67,6 +68,7 @@ class TestDataBundleOut(BaseModel):
     dated: bool
     """시험일이 적혀 있나. 아니면 `day` 는 등록일이다."""
     speed: str | None
+    """시험 속도. 피로는 응력비(「R = -1」)다."""
     runs: list[TestDataRunOut]
 
 
@@ -191,6 +193,7 @@ def _newer(
         return None
     last = max(test_data.day_of(one) for one in used)
     kinds = {one.test_type_id for one in used}
+    ratios = {test_data.speed_of(one, (test_data.STRESS_RATIO,)) for one in used}
     for source in sources:
         for branch in source.branches:
             if (
@@ -200,7 +203,14 @@ def _newer(
             ):
                 continue
             # 채택 전 시험은 세지 않는다 — 확정 카드를 바꿀 만한지 아직 아무도 안 봤다.
-            fresh = [one for one in branch.bundles if one.day > last and one.adopted]
+            # 응력비가 다른 피로 시험은 이 카드의 새 판이 아니라 다른 곡선이다.
+            fresh = [
+                one
+                for one in branch.bundles
+                if one.day > last
+                and one.adopted
+                and (not one.members[0].tabled or one.speed in ratios)
+            ]
             if fresh:
                 return TestDataNewerOut(
                     card_code=card.code,
@@ -225,7 +235,9 @@ def test_data_of(
     material, groups = statistics_services.groups_for_material(db, user, material_id)
     sources = test_data.sources_of(db, material, groups, wanted)
 
-    row = purpose_readiness(PurposeReadinessRequest(material_ids=[material.id]), user, db)[0]
+    row = purpose_readiness(
+        PurposeReadinessRequest(material_ids=[material.id], addons=True), user, db
+    )[0]
     card, full = _used_card(db, row, purpose)
     chosen = test_data.default_source(sources, wanted)
     default: TestDataDefaultOut | None = None
@@ -286,7 +298,7 @@ def test_data_of(
                                         id=member.run.id,
                                         code=member.run.code,
                                         name=member.run.record_name,
-                                        adopted=member.adopted is not None,
+                                        adopted=member.settled,
                                     )
                                     for member in bundle.members
                                 ],
@@ -313,7 +325,7 @@ def _processed(
     tried = [
         default_run.attempt(db, permissions.get_run(db, user, one.run.id), test_type_key)
         for one in members
-        if one.adopted is None
+        if not one.settled
     ]
     reasons: list[str] = []
     for one in tried:
@@ -392,7 +404,11 @@ def create_test_data_card(
     selection = test_data.as_dict(
         group,
         runs,
-        [str(one.adopted.id if one.adopted else results[one.run.id]) for one in members],
+        [
+            str(one.adopted.id if one.adopted else results[one.run.id])
+            for one in members
+            if not one.tabled
+        ],
         payload.stat,
         len(results),
     )

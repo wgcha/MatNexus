@@ -95,7 +95,9 @@ def find_substitutes(
     origin = db.scalar(visible.where(Material.id == material_id))
     if origin is None:
         raise NotFound("MNX-MATERIALS-0001", "재료를 찾을 수 없습니다.")
-    wanted = next((one for one in purposes.load() if one.key == purpose), None)
+    formats = {one.key: one for one in renderers.all_renderers(db)}
+    table = purposes.resolve(purposes.load(), formats)
+    wanted = next((one for one in table if one.key == purpose), None)
     target = (
         next((one for one in wanted.solvers if one.key == solver), None) if wanted else None
     )
@@ -118,7 +120,6 @@ def find_substitutes(
     for card in sorted(rows, key=lambda one: one.status != "published"):
         held[card.material_id].append(card)
 
-    formats = {one.key: one for one in renderers.all_renderers(db)}
     ready: dict[uuid.UUID, tuple[PropertyCard, str]] = {}
     for candidate_id, items in held.items():
         if candidate_id == origin.id:

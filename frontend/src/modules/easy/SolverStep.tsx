@@ -58,7 +58,8 @@ export function SolverStep({
         ))}
       </div>
       <p className="text-muted-foreground mt-3 text-sm">
-        이 목적의 물성모델: {purpose.models}. 「기본 카드만」 은 {purpose.basic_note}.
+        이 목적의 물성모델: {purpose.models}.
+        {purpose.basic_note && ` 「기본 카드만」 은 ${purpose.basic_note}.`}
       </p>
     </>
   )
