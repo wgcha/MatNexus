@@ -31,7 +31,7 @@ Day 0 — 신규 서버 설치.
 param(
     [Parameter(Mandatory = $true)][string]$AppPath,
     [string]$ZipPath,
-    [string]$Repo = '4leaf321-nox321/MatNexus',
+    [string]$Repo = 'wgcha/matnexus',
     [string]$Tag,
     [string]$DbHost = 'localhost',
     [int]$DbPort = 5432,

@@ -20,7 +20,7 @@
 
 param(
     [Parameter(Mandatory = $true)][string]$AppPath,
-    [string]$Repo = '4leaf321-nox321/MatNexus',
+    [string]$Repo = 'wgcha/matnexus',
     [string]$Tag,
     [string]$ZipPath,
     [string]$PythonExe,
