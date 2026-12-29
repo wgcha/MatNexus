@@ -256,5 +256,7 @@ def test_간이_운영_스크립트는_화면에_영어만_낸다() -> None:
     for name in ("pilot.ps1", "remove_pilot.ps1"):
         text = (DEPLOY_SCRIPTS / name).read_text(encoding="utf-8-sig")
         code = text.split("#>", 1)[1].splitlines()
-        shown = [line for line in code if not line.strip().startswith("#") and not line.isascii()]
+        shown = [
+            line for line in code if not line.strip().startswith("#") and not line.isascii()
+        ]
         assert not shown, (name, shown)
