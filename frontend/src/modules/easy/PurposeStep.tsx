@@ -58,6 +58,7 @@ const QUESTIONS: { label: string; to?: string; then?: { label: string; to: strin
     then: [
       { label: '천천히 누르거나 당김', to: 'static' },
       { label: '떨어지거나 부딪힘', to: 'drop' },
+      { label: '오랫동안 되풀이해서 걸림', to: 'fatigue' },
     ],
   },
   { label: '흔들림이나 소리', to: 'vibration' },

@@ -90,7 +90,7 @@ beforeEach(() => {
   data = DATA
   rows = ['a', 'b'].map((id) => material(id, 'data', [format('dyna', 'full', null)]))
   get.mockImplementation((path: string) => {
-    if (path === '/fitting/purposes') return Promise.resolve([DROP])
+    if (path === '/fitting/purposes?addons=true') return Promise.resolve([DROP])
     if (path.startsWith('/fitting/test-data?')) return Promise.resolve(data)
     return Promise.reject(new Error(`모르는 주소 ${path}`))
   })
@@ -288,7 +288,7 @@ describe('채택 전 시험', () => {
 describe('여러 재료', () => {
   it('카드 없는 재료를 한 번에 만들고, 못 만든 재료는 이름을 댄다', async () => {
     get.mockImplementation((path: string) => {
-      if (path === '/fitting/purposes') return Promise.resolve([DROP])
+      if (path === '/fitting/purposes?addons=true') return Promise.resolve([DROP])
       if (path.includes('material_id=b'))
         return Promise.resolve({ ...DATA, recommended: 'card', default: null, sources: [] })
       return Promise.resolve(DATA)

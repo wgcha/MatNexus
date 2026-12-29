@@ -62,6 +62,9 @@ def test_목적_표가_온다(client: TestClient, admin_headers: dict[str, str])
     by_key = {one["key"]: one for one in got.json()}
     assert set(by_key) == {"static", "drop", "vibration", "thermal", "forming"}
     assert by_key["forming"]["unsupported"] == ["Moldflow", "Moldex3D"]
+    # 피로는 달라고 할 때만 — 설치된 CAE 플러그인은 S-N 카드를 새 재료로 등록하려 든다.
+    every = client.get("/api/fitting/purposes?addons=true", headers=admin_headers).json()
+    assert {one["key"] for one in every} - set(by_key) == {"fatigue"}
 
 
 def test_준비됐다는_형식은_전부_내려받아진다(

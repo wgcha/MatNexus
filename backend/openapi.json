@@ -29957,6 +29957,11 @@
       },
       "PurposeReadinessRequest": {
         "properties": {
+          "addons": {
+            "default": false,
+            "title": "Addons",
+            "type": "boolean"
+          },
           "card_ids": {
             "items": {
               "format": "uuid",
@@ -51648,6 +51653,20 @@
       "get": {
         "description": "사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다.",
         "operationId": "list_purposes_api_fitting_purposes_get",
+        "parameters": [
+          {
+            "description": "구조 재료에 덧붙이는 카드의 목적(피로 · 내구)도 줄지",
+            "in": "query",
+            "name": "addons",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "구조 재료에 덧붙이는 카드의 목적(피로 · 내구)도 줄지",
+              "title": "Addons",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -51662,6 +51681,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Purposes",

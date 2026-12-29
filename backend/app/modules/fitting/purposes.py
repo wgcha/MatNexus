@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -53,6 +53,10 @@ class PurposeDef(BaseModel):
     basic_note: str
     plastic: bool = False
     """소성이 있어야 하는 목적 — 탄성만 나오는 시험을 저절로 고르지 않는다."""
+    addon: bool = False
+    """구조 재료에 **덧붙이는** 카드(피로 S-N) — 그것만으로는 재료가 아니다."""
+    tests: list[str] = Field(default_factory=list)
+    """이 목적의 카드를 내는 시험 종류. 비면 가리지 않는다."""
     unsupported: list[str] = Field(default_factory=list)
     compare: list[str] = Field(default_factory=list)
     """대체 재료를 고를 때 견주는 물성(`load_properties` 의 key)."""
@@ -94,6 +98,8 @@ class GroupRoute(BaseModel):
     families: list[str] = Field(default_factory=list)
     linear_only: bool = False
     """탄성계수만 나온다(굽힘 등가 E) — 소성은 없다."""
+    needs: list[str] = Field(default_factory=list)
+    """표로 적은 시험이면 시험마다 있어야 하는 조건 · 요약값. 비면 채택한 결과로 만든다."""
 
 
 class TestDataRules(BaseModel):
@@ -116,6 +122,8 @@ class MissingPart:
     label: str
     tests: tuple[str, ...]
     """그 블록을 내는 시험 종류 key."""
+    stated: bool = False
+    """시험이 아니라 재료에 적어 둔 값이 채우는 칸이다(S-N 카드의 인장강도)."""
 
 
 @dataclass(frozen=True)
@@ -150,6 +158,21 @@ def best(states: list[State]) -> State:
     return min(states, key=_ORDER.index, default="none")
 
 
+def stated_gaps(deck: export.Deck, need: export.Need, spec: cards.BlockSpec) -> list[str]:
+    """블록은 있고 **재료에 적어 둔 값이 채우는 곁칸만** 비었으면 그 칸 이름들.
+
+    「S-N 곡선이 없다」 고 하면 피로 시험을 다시 한다 — 정작 없는 것은 인장강도 한 칸이다.
+    """
+    if spec.from_values or not deck.has(need.block):
+        return []
+    have = deck.values(need.block)
+    gone = {key for key in need.values if have.get(key) is None}
+    side = [slot for slot in spec.produces if slot.key in gone and slot.property_key]
+    if not gone or len(side) != len(gone):
+        return []
+    return [slot.label for slot in side]
+
+
 def _missing(deck: export.Deck, target: export.Renderer) -> tuple[MissingPart, ...]:
     out: dict[str, MissingPart] = {}
     for need in target.needs:
@@ -160,7 +183,12 @@ def _missing(deck: export.Deck, target: export.Renderer) -> tuple[MissingPart, .
         except KeyError:
             out[need.block] = MissingPart(label=need.block, tests=())
             continue
-        out[need.block] = MissingPart(label=spec.label, tests=tuple(spec.from_tests))
+        stated = stated_gaps(deck, need, spec)
+        out[need.block] = (
+            MissingPart(label=" · ".join(stated) + " — 재료에 적는 값", tests=(), stated=True)
+            if stated
+            else MissingPart(label=spec.label, tests=tuple(spec.from_tests))
+        )
     return tuple(out.values())
 
 
@@ -219,6 +247,19 @@ def wanted_format(
     return chosen.key if chosen else None
 
 
+def _with_tests(one: FormatState, tests: list[str]) -> FormatState:
+    """시험을 안 적은 블록(S-N)은 목적이 적은 시험으로 채운다."""
+    if not tests or not one.missing:
+        return one
+    return replace(
+        one,
+        missing=tuple(
+            gap if gap.tests or gap.stated else replace(gap, tests=tuple(tests))
+            for gap in one.missing
+        ),
+    )
+
+
 def assess(
     purposes: list[PurposeDef],
     *,
@@ -253,6 +294,7 @@ def assess(
         for solver in purpose.solvers:
             formats = [of(key, "full") for key in solver.full if key in renderers]
             formats += [of(key, "basic") for key in solver.basic if key in renderers]
+            formats = [_with_tests(one, purpose.tests) for one in formats]
             if not formats:
                 continue
             if any(one.card and one.level == "full" for one in formats):

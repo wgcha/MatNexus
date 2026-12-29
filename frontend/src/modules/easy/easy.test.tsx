@@ -75,7 +75,7 @@ beforeEach(() => {
   rows = [ready, basic, none, book]
   substitutes = NO_SUBSTITUTE
   get.mockImplementation((path: string) => {
-    if (path === '/fitting/purposes') return Promise.resolve([DROP])
+    if (path === '/fitting/purposes?addons=true') return Promise.resolve([DROP])
     if (path === '/fitting/unit-systems') return Promise.resolve(UNITS)
     if (path.startsWith('/fitting/substitutes?')) return Promise.resolve(substitutes)
     if (path === '/materials/c') return Promise.resolve({ id: 'c', record_name: '재료 c' })

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Iterable
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -57,6 +58,9 @@ class PurposeReadinessRequest(BaseModel):
     card_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MATERIALS_MAX)
     """그 재료는 이 카드로만 대어 본다 — 시험데이터를 골라 만든 것. 답의 `chosen` 에 그
     카드가 없으면 못 쓰는 카드(지워짐 · 사용 중지)이고, 기본 카드로 대어 본 것이다."""
+    addons: bool = False
+    """덧붙이는 카드의 목적(피로 · 내구)도 답하나. **기본은 뺀다** — CAE 플러그인은 받은 카드를
+    새 재료로 등록하는데, S-N 카드는 이미 있는 재료에 붙는다. 설치된 플러그인은 안 보낸다."""
 
 
 class PurposeMissingOut(BaseModel):
@@ -102,7 +106,7 @@ class PurposeChosenCardOut(BaseModel):
     """화면에 적을 이름 — 「인장시험 2026-10-01 · 평균 · 5건」."""
     lacks: list[str]
     """탄성 칸 가운데 빈 것(탄성계수 · 푸아송비 · 밀도) — 시험이 안 주는 값이라 재료에 안
-    적혀 있으면 비고, 그러면 어느 솔버로도 안 나온다."""
+    적혀 있으면 비고, 그러면 어느 솔버로도 안 나온다. S-N 카드는 인장강도다."""
 
 
 class MaterialPurposesOut(BaseModel):
@@ -118,7 +122,12 @@ class MaterialPurposesOut(BaseModel):
 
 
 @router.get("/purposes", response_model=list[PurposeOut])
-def list_purposes(user: User = Depends(current_user)) -> list[PurposeOut]:
+def list_purposes(
+    addons: bool = Query(
+        default=False, description="구조 재료에 덧붙이는 카드의 목적(피로 · 내구)도 줄지"
+    ),
+    user: User = Depends(current_user),
+) -> list[PurposeOut]:
     """사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다."""
     return [
         PurposeOut(
@@ -131,6 +140,7 @@ def list_purposes(user: User = Depends(current_user)) -> list[PurposeOut]:
             solvers=[PurposeSolverOut(key=s.key, label=s.label) for s in one.solvers],
         )
         for one in purposes.load()
+        if addons or not one.addon
     ]
 
 
@@ -141,7 +151,23 @@ def _refuses(deck: export.Deck, target: export.Renderer) -> str | None:
     return _table_problem(deck)
 
 
-def _elastic_lacks(card: PropertyCard) -> list[str]:
+def _lacks(
+    card: PropertyCard, addon_tests: set[str], targets: Iterable[export.Renderer]
+) -> list[str]:
+    """시험이 안 주는 값 가운데 이 카드에 빈 것 — 재료에 적으면 채워진다."""
+    selection = (card.source or {}).get("selection") or {}
+    if selection.get("test_type") in addon_tests:
+        # 덧붙이는 카드다 — 탄성은 구조 재료의 카드가 든다. 형식이 요구하는 곁칸만 본다.
+        deck = _deck(card, name="CARD")
+        return list(
+            dict.fromkeys(
+                label
+                for target in targets
+                for need in target.needs
+                if not need.optional and deck.has(need.block)
+                for label in purposes.stated_gaps(deck, need, cards.block(need.block))
+            )
+        )
     have = ((card.blocks or {}).get("elastic") or {}).get("values") or {}
     return [
         slot.label
@@ -221,8 +247,9 @@ def purpose_readiness(
         )
     }
 
-    table = purposes.load()
+    table = [one for one in purposes.load() if payload.addons or not one.addon]
     first = purposes.load_first_blocks()
+    addon_tests = {key for one in purposes.load() if one.addon for key in one.tests}
     targets = {one.key: one for one in renderers.all_renderers(db)}
     out: list[MaterialPurposesOut] = []
     for material_id in ids:
@@ -248,7 +275,9 @@ def purpose_readiness(
                 catalog_material_name=catalog[1] if catalog else None,
                 chosen=(
                     PurposeChosenCardOut(
-                        card_id=picked.id, label=picked.label, lacks=_elastic_lacks(picked)
+                        card_id=picked.id,
+                        label=picked.label,
+                        lacks=_lacks(picked, addon_tests, targets.values()),
                     )
                     if (picked := chosen.get(material_id))
                     else None

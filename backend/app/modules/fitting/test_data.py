@@ -2,13 +2,15 @@
 
     원천    시험 종류(인장 · 압축 · 굽힘 …). 원천마다 카드를 만드는 길이 다르다
     갈래    방향 + 시험 온도. 이것이 다른 시험은 한 카드에 섞지 않는다(통계 묶음과 같다)
-    묶음    갈래 안에서 시험일 + 시험 속도가 같은 것. 기본으로 고르는 단위다
+    묶음    갈래 안에서 시험일 + 시험 속도가 같은 것. 기본으로 고르는 단위다. 피로는 응력비만
+            본다 — S-N 한 벌은 여러 날에 걸쳐 시험하고, 응력비가 다르면 다른 곡선이다
 
 ## 길 셋
 
     table          진응력 - 소성변형률 곡선 → 소성 표
     hyperelastic   고무 계열의 공칭 곡선 → 초탄성 식(오차가 가장 작은 것)
     group          묶음 플러그인이 카드 블록을 낸다(폼 압축 · 굽힘 등가 E) — 평균만
+                   표로 적은 시험(피로)은 처리 · 채택 없이 적은 값이 그대로 구성원이다
 
 길은 시험 종류의 이름이 아니라 **채택 결과에 있는 열**로 정한다. 부서가 만든 전단 시험도 처리가
 상당 진응력 · 소성변형률을 내면 table 로 간다.
@@ -35,7 +37,7 @@ from app.modules.materials.models import ORIENTATIONS, Material
 from app.modules.processing import default_run
 from app.modules.processing.models import ProcessingResult
 from app.modules.statistics import services as statistics_services
-from app.modules.tests.models import Curve, TestRun
+from app.modules.tests.models import Curve, TestRun, TestSummary
 from matcore import export, fitting, registry, units
 from matcore.processing.tensile import PLASTIC_STRAIN, TRUE_STRESS
 
@@ -44,6 +46,9 @@ Route = Literal["table", "hyperelastic", "group"]
 
 #: 묶음을 가르는 속도 조건 — 앞의 것부터 있는 것 하나. 느린 시험과 빠른 시험을 안 섞는다.
 SPEEDS = ("strain_rate", "speed_plastic", "test_speed", "crosshead_speed")
+
+#: 표로 적은 피로 시험을 가르는 조건 — S-N 곡선은 응력비 하나의 것이다.
+STRESS_RATIO = "stress_ratio"
 
 #: 길마다 카드에 담기는 블록. 묶음은 플러그인이 정하므로 여기 없다.
 _BLOCKS = {"table": {"elastic", "table"}, "hyperelastic": {"elastic", "hyperelastic"}}
@@ -58,6 +63,13 @@ class Candidate:
     scalars: frozenset[str]
     adopted: ProcessingResult | None
     """채택한 결과. `None` 은 채택 전 — 열 · 값은 기본 처리가 낼 것이다."""
+    tabled: bool = False
+    """표로 적은 값으로 쓴다 — 처리할 곡선이 없어 채택도 없다. 값은 조건 · 요약값이다."""
+
+    @property
+    def settled(self) -> bool:
+        """담당자의 채택을 기다릴 것이 없나."""
+        return self.adopted is not None or self.tabled
 
 
 def candidate(run: TestRun, result: ProcessingResult) -> Candidate:
@@ -109,7 +121,7 @@ class Bundle:
 
     @property
     def adopted(self) -> list[Candidate]:
-        return [one for one in self.members if one.adopted]
+        return [one for one in self.members if one.settled]
 
 
 @dataclass(frozen=True)
@@ -135,8 +147,8 @@ def day_of(run: TestRun) -> date:
     return (run.tested_at or run.created_at).astimezone().date()
 
 
-def speed_of(run: TestRun) -> tuple[str, float] | None:
-    for key in SPEEDS:
+def speed_of(run: TestRun, keys: Sequence[str] = SPEEDS) -> tuple[str, float] | None:
+    for key in keys:
         value = (run.conditions or {}).get(key)
         if isinstance(value, int | float) and not isinstance(value, bool):
             return key, float(f"{value:.2g}")
@@ -147,6 +159,8 @@ def speed_text(speed: tuple[str, float] | None) -> str | None:
     if speed is None:
         return None
     key, value = speed
+    if key == STRESS_RATIO:
+        return f"R = {value:g}"
     if key == "strain_rate":
         return f"{value:g} 1/s"
     return f"{units.from_si(value, 'mm/min'):.3g} mm/min"
@@ -196,8 +210,14 @@ def method_of(
 
 def bundles_of(members: Sequence[Candidate]) -> list[Bundle]:
     made: dict[tuple[date, tuple[str, float] | None], list[Candidate]] = defaultdict(list)
+    tabled = [one for one in members if one.tabled]
+    last = max((day_of(one.run) for one in tabled), default=None)
     for one in members:
-        made[(day_of(one.run), speed_of(one.run))].append(one)
+        if one.tabled:
+            assert last is not None
+            made[(last, speed_of(one.run, (STRESS_RATIO,)))].append(one)
+        else:
+            made[(day_of(one.run), speed_of(one.run))].append(one)
     found = [
         Bundle(day, all(one.run.tested_at for one in items), speed, items)
         for (day, speed), items in made.items()
@@ -223,6 +243,27 @@ def _pending(db: Session, groups: Sequence[Group]) -> dict[uuid.UUID, Candidate]
         if plan is not None:
             out[run_id] = Candidate(run, plan[0], plan[1], None)
     return out
+
+
+def _tabled(db: Session, groups: Sequence[Group], needs: Sequence[str]) -> list[Candidate]:
+    """표로 적은 시험들 — 처리할 곡선이 없으므로 적은 숫자(요약값 · 조건)가 곧 재료다."""
+    runs = [run for one in groups for run in [*(m.run for m in one.members), *one.pending]]
+    written: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for run_id, key in db.execute(
+        select(TestSummary.test_run_id, TestSummary.key)
+        .where(TestSummary.test_run_id.in_([run.id for run in runs]))
+        .where(TestSummary.key.in_(needs))
+        .where(TestSummary.value_num.is_not(None))
+    ):
+        written[run_id].add(key)
+    for run in runs:
+        written[run.id].update(
+            key for key in needs if isinstance((run.conditions or {}).get(key), int | float)
+        )
+    return [
+        Candidate(run, frozenset(), frozenset(written[run.id]), None, tabled=True)
+        for run in runs
+    ]
 
 
 def _other_family(material: Material, kind: str) -> str | None:
@@ -294,7 +335,9 @@ def sources_of(
     """시험이 있는 원천 전부 — 못 만드는 것도 까닭과 함께. 시험 종류의 정렬 차례."""
     by_type: dict[uuid.UUID, list[Group]] = defaultdict(list)
     for one in groups:
-        by_type[one.test_type.id].append(one)
+        # 목적이 시험을 정해 두었으면 그것만 — 인장 카드는 피로 해석에 못 쓴다.
+        if not purpose.tests or one.test_type.key in purpose.tests:
+            by_type[one.test_type.id].append(one)
     waiting = _pending(db, groups)
     out: list[Source] = []
     for items in by_type.values():
@@ -305,6 +348,12 @@ def sources_of(
         ]
         # **길은 채택한 결과가 정한다.** 그것으로 안 될 때만 기본 처리가 낼 것으로 정한다.
         method = method_of(material, kind.key, adopted)
+        rule = purposes.load_test_data().groups.get(kind.key)
+        tabled = rule is not None and bool(rule.needs) and kind.key in purpose.tests
+        if rule is not None and tabled:
+            adopted, pending = _tabled(db, items, rule.needs), []
+            wanted = Method("group", scalars=tuple(rule.needs), plugin=rule.plugin)
+            method = wanted if any(wanted.takes(one) for one in adopted) else None
         held = _held_back(kind.key, method or method_of(material, kind.key, pending), purpose)
         if held:
             pending = []
@@ -322,7 +371,11 @@ def sources_of(
         if method is None:
             # 채택한 결과가 있는데 못 쓰는 것이면 그 까닭이 먼저다.
             looked = any(one.members for one in items)
-            reason = (None if looked else held) or _reason(material, kind.key, items, pending)
+            reason = (
+                "응력 진폭과 파단 수명이 함께 적힌 시험이 없습니다."
+                if tabled
+                else (None if looked else held) or _reason(material, kind.key, items, pending)
+            )
         out.append(Source(kind.key, kind.label, method, reason, branches, skipped))
     order = {
         one.test_type.key: (one.test_type.sort_order, one.test_type.key) for one in groups
@@ -433,4 +486,6 @@ def as_dict(
         "result_ids": sorted(result_ids),
         # 나중에 채택되면 같은 결과라도 새 카드다 — 옛 카드에는 「미채택」 이 적혀 있다.
         **({"unadopted": unadopted} if unadopted else {}),
+        # 표로 적은 시험은 결과가 없다 — 어느 시험인지로 가른다.
+        **({} if result_ids else {"test_run_ids": sorted(str(one.id) for one in runs)}),
     }

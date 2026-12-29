@@ -55,7 +55,7 @@ beforeEach(() => {
   get.mockImplementation((path: string) => {
     const url = new URL(path, 'http://x')
     const at = (key: string) => url.searchParams.get(key)
-    if (path === '/fitting/purposes') return Promise.resolve([DROP])
+    if (path === '/fitting/purposes?addons=true') return Promise.resolve([DROP])
     if (path === '/materials/parts/tree') return Promise.resolve(TREE)
     if (path === '/materials/classifications')
       return Promise.resolve([

@@ -203,7 +203,7 @@ function TestPicker({
               <TableRow>
                 <TableHead className="w-10" />
                 <TableHead>시험일</TableHead>
-                <TableHead>속도</TableHead>
+                <TableHead>속도 · 조건</TableHead>
                 <TableHead>시험</TableHead>
               </TableRow>
             </TableHeader>

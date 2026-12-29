@@ -330,7 +330,7 @@ function Ready({
                 {card.data && specs.data ? (
                   <div className="space-y-4">
                     <CardCurve specs={specs.data} card={card.data} />
-                    <CardBlocks specs={specs.data} card={card.data} />
+                    <CardBlocks specs={specs.data} card={card.data} plotsOpen />
                   </div>
                 ) : (
                   !card.error && !specs.error && <Skeleton className="h-64 w-full" />

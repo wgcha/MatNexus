@@ -29,7 +29,8 @@ export type State = 'ready' | 'basic' | 'data' | 'none'
 export const MATERIAL_LIMIT = 200
 
 export const easyApi = {
-  purposes: () => api.get<Purpose[]>('/fitting/purposes'),
+  /** `addons` — 구조 재료에 덧붙이는 카드의 목적(피로 · 내구)까지. 플러그인은 이것을 안 보낸다. */
+  purposes: () => api.get<Purpose[]>('/fitting/purposes?addons=true'),
   /** `cards` — 시험데이터를 골라 만든 카드. 그 재료는 그 카드로만 대어 본다. */
   readiness: (ids: string[], cards: string[] = []) =>
     ids.length === 0
@@ -37,6 +38,7 @@ export const easyApi = {
       : api.post<MaterialPurposes[]>('/fitting/purpose-readiness', {
           material_ids: ids.slice(0, MATERIAL_LIMIT),
           card_ids: cards.slice(0, MATERIAL_LIMIT),
+          addons: true,
         }),
   testData: (materialId: string, purpose: string) =>
     api.get<TestData>(
