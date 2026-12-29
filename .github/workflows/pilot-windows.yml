@@ -207,7 +207,7 @@ jobs:
             "$($s -join ',') $files $((Get-FileHash "$env:PROD\backend\.env").Hash)"
           }
           # 서비스가 떠 있는 채로도 지워져야 한다 — 서버의 간이판은 지금 돌고 있다.
-          'D' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 -DbName matnexus_pilot3 -Port 8030
+          'D' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1
           if ($LASTEXITCODE -ne 0) { throw '다시 설치 실패' }
           & "$env:PGBIN\psql.exe" -h localhost -U postgres -d postgres -c 'create database matnexus_pilot_notes' | Out-Null
           $prod = Prod; $folders = Pilots; $dbs = Dbs
