@@ -196,7 +196,7 @@ def render_dyna_johnson_cook(deck: Deck) -> Rendered:
         "/MAT/LAW2(PLAS_JOHNS) — σ=(a+b·εp^n)(1+c·ln ε̇*). 온도항은 비운다(T_melt 가 비면 "
         "꺼진다). c 는 속도 묶음이 있으면 채우고, 없으면 0(준정적)으로 두고 덱에 적는다."
     ),
-    keywords=("/MAT/LAW2/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW2/", "/BEGIN", "/END"),
     needs=(
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
         _HARDENING,
@@ -217,7 +217,7 @@ def render_openradioss_johnson_cook(deck: Deck) -> Rendered:
     없음).
     VP=1 은 소성변형률 속도로 속도항을 읽는다 — *MAT_098 의 VP=1 과 같은 선택이다.
     """
-    from matcore.export import _fixed, _unit_block
+    from matcore.export import _begin_block, _fixed
 
     found = _params(deck)
     youngs = deck.number("elastic", "youngs_modulus")
@@ -230,10 +230,10 @@ def render_openradioss_johnson_cook(deck: Deck) -> Rendered:
     notes: list[str] = []
     lines = [
         "#RADIOSS STARTER",
-        f"# MatNexus — {deck.name}",
-        *(f"# {one}" for one in deck.provenance),
+        f"## MatNexus — {deck.name}",
+        *(f"## {one}" for one in deck.provenance),
     ]
-    lines.extend(_unit_block(deck))
+    lines.extend(_begin_block(deck))
     lines.append(
         "# sigma = (a + b*eps_p^n) * (1 + c*ln(eps_dot/eps_dot0)) - temperature term off"
     )
@@ -254,7 +254,7 @@ def render_openradioss_johnson_cook(deck: Deck) -> Rendered:
     flat, said = flat_elastic_lines(deck, "#", "LAW2")
     lines.extend(flat)
     notes.extend(said)
-    lines.append(f"/MAT/LAW2/{deck.solver_id}/1")
+    lines.append(f"/MAT/LAW2/{deck.solver_id}")
     lines.append(deck.name)
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))
