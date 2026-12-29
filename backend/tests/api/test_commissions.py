@@ -18,13 +18,16 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.jobs import handlers, worker
 from app.modules.accounts.models import User
 from app.modules.auth import security
 from app.modules.commissions import services as commission_services
 from app.modules.fitting.models import PropertyCard
+from app.modules.notifications import services as notification_services
 from app.modules.tests.definitions import ensure_builtin_test_types
 from app.modules.tests.models import TestRun
 from app.modules.workspaces.models import Workspace, WorkspaceMember
+from app.shared import commission_due
 
 PASSWORD = "member-password-1"
 
@@ -1270,3 +1273,146 @@ def test_의뢰가_가리키는_시료는_영구_삭제를_막고_이유를_말�
     assert refused.status_code == 409, refused.text
     assert refused.json()["error"]["code"] == "MNX-TRASH-0007"
     assert f"#{made['seq']}" in refused.json()["error"]["message"]
+
+
+# --- 물성카드 요청 — 받는 쪽은 자료 관리자(ADR 0106) --------------------------------
+
+
+def drain(db: Session, limit: int = 50) -> None:
+    handlers.load_all()
+    done = 0
+    while done < limit and worker.run_once(session=db):
+        done += 1
+
+
+def _steward(client: TestClient, db: Session, world: dict[str, Any]) -> dict[str, str]:
+    """제3부서의 자료 관리자 — 소속이 아니라 역할로 받는다는 것을 보려고 다른 부서에 둔다."""
+    user = _user(db, email="stew", name="정자료", workspace=world["other"])
+    user.is_data_manager = True
+    db.commit()
+    notification_services.ensure_rules(db, user)
+    db.commit()
+    world["users"]["stew"] = user
+    return _login(client, "stew")
+
+
+def _to_stewards(client: TestClient, world: dict[str, Any], **over: Any) -> dict[str, Any]:
+    body = {"lab_workspace_slug": None, "to_stewards": True, **over}
+    return _create(client, world["kim"], world["sample"]["id"], **body)
+
+
+def test_자료_관리자에게_보내면_자료_관리자만_받는_쪽이다(
+    client: TestClient, db: Session, world: dict[str, Any]
+) -> None:
+    stew = _steward(client, db, world)
+    made = _to_stewards(client, world)
+    assert made["to_stewards"] is True
+    assert made["lab_workspace"]["name"] == "자료 관리자"
+
+    url = f"/api/commissions/{made['id']}"
+    seen = client.get(url, headers=stew).json()
+    assert seen["side"] == "lab"
+    assert set(seen["allowed"]) == {"accepted", "rejected"}
+    assert [one["name"] for one in seen["assignees"]] == ["정자료"]
+    # 부서 관리자라도, 자료 관리자와 같은 부서라도 받는 쪽이 아니다.
+    for other in ("lee", "oh"):
+        assert client.get(url, headers=world[other]).json()["side"] == "viewer"
+        assert _move(client, world[other], made["id"], "accepted", "제가").status_code == 403
+
+    received = client.get("/api/commissions?scope=received", headers=stew).json()
+    assert [one["id"] for one in received["items"]] == [made["id"]]
+    assert (
+        client.get("/api/commissions?scope=received", headers=world["lee"]).json()["items"]
+        == []
+    )
+
+    mine = str(world["users"]["stew"].id)
+    assigned = client.post(f"{url}/assignee", json={"assignee_id": mine}, headers=stew)
+    assert assigned.status_code == 200, assigned.text
+    assert _move(client, stew, made["id"], "accepted", "이번 주").status_code == 200
+
+    # 역할을 거두면 그 순간 받는 쪽이 아니다.
+    world["users"]["stew"].is_data_manager = False
+    db.commit()
+    assert client.get(url, headers=stew).json()["side"] == "viewer"
+
+
+def test_자료_관리자에게_알리고_없으면_시스템_관리자에게(
+    client: TestClient, db: Session, world: dict[str, Any], admin: User
+) -> None:
+    notification_services.ensure_rules(db, admin)
+    db.commit()
+
+    def told(user: User) -> set[str]:
+        drain(db)
+        rows = notification_services.list_for(db, user, limit=50, offset=0)
+        return {one.title for one in rows if one.title.startswith("물성카드 요청")}
+
+    first = _to_stewards(client, world, title="먼저")
+    assert told(admin) == {f"물성카드 요청 #{first['seq']}: 먼저"}
+
+    _steward(client, db, world)
+    second = _to_stewards(client, world, title="나중")
+    assert told(world["users"]["stew"]) == {f"물성카드 요청 #{second['seq']}: 나중"}
+    assert len(told(admin)) == 1
+    assert told(world["users"]["lee"]) == set()
+
+
+def test_자료_관리자_자리는_부서가_아니고_하나뿐이다(
+    client: TestClient, db: Session, world: dict[str, Any], admin_headers: dict[str, str]
+) -> None:
+    first = _to_stewards(client, world)
+    second = _to_stewards(client, world)
+    assert first["lab_workspace"] == second["lab_workspace"]
+    slug = first["lab_workspace"]["slug"]
+    for path in ("/api/workspaces/options", "/api/workspaces?all=true"):
+        rows = client.get(path, headers=admin_headers).json()
+        assert rows
+        assert slug not in {one["slug"] for one in rows}
+
+
+def test_받는_쪽은_하나고_자료_관리자에게_간_것은_못_돌린다(
+    client: TestClient, world: dict[str, Any]
+) -> None:
+    sample = world["sample"]["id"]
+    for over in ({"to_stewards": True}, {"lab_workspace_slug": None}):
+        refused = client.post(
+            "/api/commissions", json=_payload(sample, **over), headers=world["kim"]
+        )
+        assert refused.status_code == 422
+
+    made = _to_stewards(client, world)
+    url = f"/api/commissions/{made['id']}"
+    moved = client.patch(url, json={"lab_workspace_slug": "reliability"}, headers=world["kim"])
+    assert moved.status_code == 422
+    assert moved.json()["error"]["code"] == "MNX-COMMISSIONS-0034"
+    kept = client.patch(url, json={"title": "고친 제목"}, headers=world["kim"])
+    assert kept.status_code == 200
+    assert kept.json()["to_stewards"] is True
+
+    # 부서로 간 의뢰를 자료 관리자 자리로 옮기는 길도 없다 — 부서가 아니다.
+    plain = _create(client, world["kim"], sample)
+    slug = made["lab_workspace"]["slug"]
+    refused = client.patch(
+        f"/api/commissions/{plain['id']}",
+        json={"lab_workspace_slug": slug},
+        headers=world["kim"],
+    )
+    assert refused.status_code == 404
+
+
+def test_기한_임박과_홈의_수도_자료_관리자에게_선다(
+    client: TestClient, db: Session, world: dict[str, Any]
+) -> None:
+    stew = _steward(client, db, world)
+    due = commission_due.today()
+    made = _to_stewards(client, world, due_on=due.isoformat())
+    found = commission_due.due_soon(db, today=due)
+    stew_id = world["users"]["stew"].id
+    assert {user: [str(one.id) for one in rows] for user, rows in found.items()} == {
+        stew_id: [made["id"]]
+    }
+    home = client.get("/api/statistics/overview", headers=stew).json()
+    assert home["commissions_received_waiting"] == 1
+    lee = client.get("/api/statistics/overview", headers=world["lee"]).json()
+    assert lee["commissions_received_waiting"] == 0

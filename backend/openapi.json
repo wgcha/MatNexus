@@ -9501,10 +9501,17 @@
             "type": "array"
           },
           "lab_workspace_slug": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Lab Workspace Slug",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Workspace Slug"
           },
           "material_hint": {
             "anyOf": [
@@ -9562,12 +9569,16 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "to_stewards": {
+            "default": false,
+            "title": "To Stewards",
+            "type": "boolean"
           }
         },
         "required": [
           "title",
           "purpose",
-          "lab_workspace_slug",
           "items"
         ],
         "title": "CommissionCreateRequest",
@@ -9785,6 +9796,10 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "to_stewards": {
+            "title": "To Stewards",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9797,6 +9812,7 @@
           "priority_label",
           "requester_workspace",
           "lab_workspace",
+          "to_stewards",
           "sample",
           "material_hint",
           "due_on",
@@ -10327,6 +10343,10 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "to_stewards": {
+            "title": "To Stewards",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10339,6 +10359,7 @@
           "priority_label",
           "requester_workspace",
           "lab_workspace",
+          "to_stewards",
           "sample",
           "material_hint",
           "due_on",

@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import User
 from app.modules.commissions.models import Commission
-from app.modules.workspaces.models import WorkspaceMember
+from app.modules.workspaces.models import KIND_STEWARDS, Workspace, WorkspaceMember
+from app.shared import steward_notice
 
 #: 기한을 며칠 앞두고 말하는가. 하루면 이미 늦고(시료를 받아 시험을 거는 데 하루로는
 #: 모자란다), 일주일이면 매일 오는 잔소리가 되어 사람이 알림 자체를 끈다.
@@ -43,7 +44,7 @@ def due_soon(db: Session, *, today: date) -> dict[uuid.UUID, list[Commission]]:
 
     받을 사람은 **받는 쪽**이다. 담당자가 정해졌으면 그 사람, 아직이면 받는 부서
     관리자 전원 — 담당자가 없다는 것은 아무도 안 맡았다는 뜻이고, 그때야말로 기한이
-    조용히 지나간다.
+    조용히 지나간다. 자료 관리자에게 간 건은 자료 관리자가 그 자리다(ADR 0106).
 
     낸 사람에게는 안 보낸다. 낸 사람이 할 수 있는 일이 없기 때문이다 — 재촉은
     알림이 아니라 말로 하는 것이고, 그 화면에는 이미 기한이 보인다.
@@ -75,6 +76,11 @@ def due_soon(db: Session, *, today: date) -> dict[uuid.UUID, list[Commission]]:
         else set()
     )
 
+    # 「자료 관리자」 자리에는 멤버가 없다 — 지금의 자료 관리자가 그 자리 사람이다.
+    desk = db.scalar(select(Workspace.id).where(Workspace.kind == KIND_STEWARDS))
+    stewards = steward_notice.steward_ids(db) if desk is not None else []
+    present |= {(desk, user_id) for user_id in stewards if desk is not None}
+
     def handler(one: Commission) -> uuid.UUID | None:
         if one.assignee_id is None or (one.lab_workspace_id, one.assignee_id) not in present:
             return None
@@ -91,6 +97,9 @@ def due_soon(db: Session, *, today: date) -> dict[uuid.UUID, list[Commission]]:
         ).all()
         for workspace_id, user_id in found:
             managers[workspace_id].append(user_id)
+
+    if desk is not None:
+        managers[desk] = stewards
 
     made: dict[uuid.UUID, list[Commission]] = defaultdict(list)
     for one in rows:

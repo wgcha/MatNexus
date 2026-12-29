@@ -147,6 +147,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   priority_label: '보통',
   requester_workspace: { slug: 'metal', name: '금속재료팀' },
   lab_workspace: { slug: 'reliability', name: '신뢰성그룹' },
+  to_stewards: false,
   sample: { id: 's-1', record_name: 'SECC-1.0-S01', material_id: 'm-1', material_name: 'SECC 1.0t' },
   material_hint: null,
   due_on: '2026-10-15',

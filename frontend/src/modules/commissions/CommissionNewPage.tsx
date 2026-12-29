@@ -79,6 +79,7 @@ export default function CommissionNewPage() {
         sample_id: target === 'sample' ? (sample?.id ?? null) : null,
         material_hint: target === 'new' ? materialHint.trim() : null,
         lab_workspace_slug: lab,
+        to_stewards: false,
         sample_plan: samplePlan.trim() || null,
         due_on: dueOn || null,
         priority,

@@ -18,7 +18,7 @@ export default function EasyRequestsPage() {
     <div>
       <PageHeader
         title="내 요청"
-        description="요청을 누르면 진행 이력과 받는 부서의 답을 봅니다."
+        description="요청을 누르면 진행 이력과 담당자의 답을 봅니다."
         actions={
           <Button asChild>
             <Link to="/easy/requests/new">새 요청</Link>
