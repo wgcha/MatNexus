@@ -200,6 +200,10 @@ OWNERSHIP_CHANGED = "ownership.changed"
 #: 다시 받아야 하나」 를 가른다.
 FORMAT_HELD = "export_format.held"
 FORMAT_RELEASED = "export_format.released"
+#: 사용목적과 카드 분류를 고친 일(ADR 0108). **모두의 일반 화면과 CAE 플러그인이 바뀐다** —
+#: 「어제까지 낙하에 나오던 카드가 왜 없나」 의 답이 이 기록이다.
+PURPOSE_CHANGED = "purpose.changed"
+PURPOSE_FORMAT_CLASSIFIED = "purpose.format_classified"
 #: 선언 물성 승인(ADR 0049). **등급이 실린 일이다** — 승인된 값은 카드 · 찾기 · 물성 지도에서
 #: 한 단계 높게 선다. 누가 언제 무엇을 확인했는지, 언제 거뒀는지, 어느 수정으로 풀렸는지가
 #: 「이 값은 왜 등급 2 인가 / 왜 내려갔나」 의 답이다. 풀림은 값을 고친 사람이 남긴다.

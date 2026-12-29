@@ -38,6 +38,7 @@ FILES = {
     "processing": APP / "processing" / "routes.py",
     "fitting": APP / "fitting" / "routes.py",
     "fitting_purposes": APP / "fitting" / "purpose_routes.py",
+    "fitting_purpose_settings": APP / "fitting" / "purpose_settings_routes.py",
     "fitting_card_updates": APP / "fitting" / "card_updates.py",
     "fitting_test_data": APP / "fitting" / "test_data_routes.py",
     "fitting_substitutes": APP / "fitting" / "substitute_routes.py",

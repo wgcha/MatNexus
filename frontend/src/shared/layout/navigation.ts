@@ -51,6 +51,7 @@ import {
   Download,
   Inbox,
   ShoppingBasket,
+  ListChecks,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -600,12 +601,18 @@ const MANAGE_QUEUE: NavGroup = {
   ],
 }
 
+const MANAGE_EASY: NavGroup = {
+  title: '일반 모드',
+  items: [{ label: '사용목적 · 카드 분류', icon: ListChecks, to: '/manage/purposes' }],
+}
+
 /** 고급 메뉴에서 그대로 빌려 오는 그룹. 항목을 다시 적으면 한쪽만 고쳐진다. */
 const MANAGE_TITLES = ['데이터 체계', '내 부서', '관리']
 
 export function manageGroups(viewer: { isSystemAdmin: boolean; isAnyManager: boolean }): NavGroup[] {
   return [
     MANAGE_QUEUE,
+    MANAGE_EASY,
     ...visibleGroups(viewer).filter((group) => MANAGE_TITLES.includes(group.title ?? '')),
   ]
 }

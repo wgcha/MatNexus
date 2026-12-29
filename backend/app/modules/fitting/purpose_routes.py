@@ -1,6 +1,6 @@
 """사용목적으로 카드를 찾는 창구 — 일반 사용자 화면이 부른다. **읽기만 한다.**
 
-    GET  /fitting/purposes             목적 · 솔버 표(`purposes.json`)
+    GET  /fitting/purposes             목적 · 솔버 표(`purposes.json` + 관리 화면에서 고친 것)
     POST /fitting/purpose-readiness    재료들을 목적마다 대어 본 결과
 
 `routes.py` 가 이미 커서 따로 둔다. 덱을 만드는 규칙과 표 검사는 그쪽 것을 그대로 쓴다.
@@ -140,9 +140,7 @@ def list_purposes(
             unsupported=one.unsupported,
             solvers=[PurposeSolverOut(key=s.key, label=s.label) for s in one.solvers],
         )
-        for one in purposes.resolve(
-            purposes.load(), {one.key: one for one in renderers.all_renderers(db)}
-        )
+        for one in purposes.current(db, {one.key: one for one in renderers.all_renderers(db)})
         if addons or not one.addon
     ]
 
@@ -251,13 +249,10 @@ def purpose_readiness(
     }
 
     first = purposes.load_first_blocks()
-    addon_tests = {key for one in purposes.load() if one.addon for key in one.tests}
     targets = {one.key: one for one in renderers.all_renderers(db)}
-    table = [
-        one
-        for one in purposes.resolve(purposes.load(), targets)
-        if payload.addons or not one.addon
-    ]
+    every = purposes.current(db, targets)
+    addon_tests = {key for one in every if one.addon for key in one.tests}
+    table = [one for one in every if payload.addons or not one.addon]
     out: list[MaterialPurposesOut] = []
     for material_id in ids:
         material = materials.get(material_id)

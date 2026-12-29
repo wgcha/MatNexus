@@ -255,6 +255,50 @@ class ExportFormatHold(Base):
     )
 
 
+class PurposeSetting(Base):
+    """사용목적을 관리 화면에서 고친 것(ADR 0108). 배포본의 표(`purposes.json`) 위에 얹힌다.
+
+    `key` 가 표에 있으면 그 목적을 고친 것이고 **`NULL` 은 「안 고쳤다」** 다 — 다음 배포가 그
+    칸을 바꾸면 따라간다. 표에 없으면 화면에서 더한 목적이다. 행을 지우면 처음 상태다.
+    """
+
+    __tablename__ = "purpose_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    """주소 · 바구니 · 플러그인 설정에 들어가는 이름. 한 번 정해지면 안 바뀐다."""
+    label: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    hint: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    models: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    basic_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    plastic: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    addon: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    sort_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    """화면의 차례. 비면 배포본의 차례이고 정한 것들 뒤에 선다."""
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PurposeFormat(Base):
+    """형식 하나를 **어느 솔버의, 어느 목적의 카드로 볼지**(ADR 0108).
+
+    화면에서 등록한 형식(박스의 Xia 계수처럼)은 배포본의 표가 모른다. 배포본이 이미 분류한
+    형식도 이 행이 있으면 이 행이 이긴다.
+    """
+
+    __tablename__ = "purpose_formats"
+
+    format_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    solver_key: Mapped[str] = mapped_column(String(50))
+    solver_label: Mapped[str] = mapped_column(String(60))
+    levels: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    """`{목적 key: "full" | "basic" | "off"}`. 여기 없는 목적은 배포본의 분류를 따른다."""
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class ExportProfile(Base):
     """솔버 덱을 **어떻게 적을지** 를 담은 규칙. 코드가 아니라 데이터다(ADR 0023).
 

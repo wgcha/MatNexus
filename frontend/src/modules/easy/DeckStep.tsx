@@ -255,7 +255,7 @@ export function DeckStep({
               <CardContent className="space-y-3">
                 {basic.length > 0 && (
                   <p>
-                    기본 카드 {basic.length}종 — {purpose.basic_note}
+                    기본 카드 {basic.length}종{purpose.basic_note && ` — ${purpose.basic_note}`}
                   </p>
                 )}
                 {without.length > 0 && (

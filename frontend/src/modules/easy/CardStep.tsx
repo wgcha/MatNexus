@@ -285,7 +285,7 @@ function Ready({
     ...(['lower', 'upper'].includes(selection?.stat ?? '')
       ? ['하위 · 상위는 곡선에만 걸립니다. 탄성계수와 밀도는 평균값 또는 재료에 적은 값입니다']
       : []),
-    ...(basic ? [purpose.basic_note] : []),
+    ...(basic && purpose.basic_note ? [purpose.basic_note] : []),
     ...(format.card_status === 'published' ? [] : ['초안 카드 — 아직 확정(검토)되지 않은 값']),
     ...(card.data?.problem ? [card.data.problem] : []),
     ...(layout.data && !layout.data.ok && layout.data.error ? [layout.data.error] : []),

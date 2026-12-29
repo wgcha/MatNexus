@@ -253,7 +253,10 @@ def _produced(item: Produced) -> CardValueOut:
 
 
 @router.get("/blocks", response_model=list[BlockSpecOut])
-def list_blocks(user: User = Depends(current_user)) -> list[BlockSpecOut]:
+def list_blocks(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> list[BlockSpecOut]:
     """등록된 물성 블록. **화면이 이 응답만으로 카드를 그린다.**
 
     화면이 `elastic`·`viscoelastic` 같은 이름을 하나도 모른다 — 그것이 새 물성을
@@ -263,7 +266,13 @@ def list_blocks(user: User = Depends(current_user)) -> list[BlockSpecOut]:
     # **어느 블록이 덱에 실리는지는 렌더러들이 안다.** 전에는 블록이 스스로
     # 선언했는데(`to_card is not None`), 실제로 쓰이는지와 어긋날 수 있었다 —
     # 지금은 등록된 솔버들이 실제로 요구하는 것에서 계산한다.
-    in_decks = export.blocks_in_decks()
+    # 화면에서 등록한 형식까지 본다(2026-12-29) — 박스 Xia 계수가 덱으로 나가는데도 「덱에 안
+    # 실림」 으로 보였다.
+    in_decks = export.blocks_in_decks() | {
+        block
+        for one in renderers.all_renderers(db)
+        for block in (*(need.block for need in one.needs), *one.reads)
+    }
     return [
         BlockSpecOut(
             key=spec.key,

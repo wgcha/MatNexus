@@ -3424,6 +3424,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fitting/purpose-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Purpose Settings
+         * @description 목적 전부와, 지금 쓸 수 있는 형식마다의 분류. 분류하지 않은 형식은 `levels` 가 빈다.
+         */
+        get: operations["read_purpose_settings_api_fitting_purpose_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/purpose-settings/formats/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Classify Format
+         * @description 형식 하나를 분류한다 — 박스의 Xia 계수처럼 등록한 형식이 일반 화면에 서는 길.
+         */
+        put: operations["classify_format_api_fitting_purpose_settings_formats__key__put"];
+        post?: never;
+        /**
+         * Reset Format
+         * @description 배포본의 분류로 되돌린다. 화면에서 등록한 형식이면 분류하지 않은 것이 된다.
+         */
+        delete: operations["reset_format_api_fitting_purpose_settings_formats__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/purpose-settings/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Purposes
+         * @description 화면의 차례. 숨긴 것까지 전부 보낸다.
+         */
+        put: operations["order_purposes_api_fitting_purpose_settings_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/purpose-settings/purposes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Purpose
+         * @description 목적을 더한다. 형식을 분류해 넣기 전에는 일반 화면에 안 선다.
+         */
+        post: operations["add_purpose_api_fitting_purpose_settings_purposes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fitting/purpose-settings/purposes/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Purpose */
+        put: operations["change_purpose_api_fitting_purpose_settings_purposes__key__put"];
+        post?: never;
+        /**
+         * Reset Purpose
+         * @description 배포본의 목적은 처음 값으로(차례는 그대로), 화면에서 더한 목적은 지운다.
+         */
+        delete: operations["reset_purpose_api_fitting_purpose_settings_purposes__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/purposes": {
         parameters: {
             query?: never;
@@ -20788,6 +20893,15 @@ export interface components {
             /** Lacks */
             lacks: string[];
         };
+        /** PurposeFormatIn */
+        PurposeFormatIn: {
+            /** Levels */
+            levels: {
+                [key: string]: "full" | "basic" | "off";
+            };
+            /** Solver */
+            solver: string;
+        };
         /** PurposeFormatOut */
         PurposeFormatOut: {
             /** Card Code */
@@ -20812,6 +20926,41 @@ export interface components {
             /** Ready */
             ready: boolean;
         };
+        /** PurposeIn */
+        PurposeIn: {
+            /**
+             * Addon
+             * @default false
+             */
+            addon: boolean;
+            /**
+             * Basic Note
+             * @default
+             */
+            basic_note: string;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /** Label */
+            label: string;
+            /**
+             * Models
+             * @default
+             */
+            models: string;
+            /**
+             * Plastic
+             * @default true
+             */
+            plastic: boolean;
+        };
         /** PurposeMissingOut */
         PurposeMissingOut: {
             /** Has Data */
@@ -20820,6 +20969,11 @@ export interface components {
             label: string;
             /** Tests */
             tests: string[];
+        };
+        /** PurposeOrderIn */
+        PurposeOrderIn: {
+            /** Keys */
+            keys: string[];
         };
         /** PurposeOut */
         PurposeOut: {
@@ -20849,6 +21003,59 @@ export interface components {
             card_ids?: string[];
             /** Material Ids */
             material_ids: string[];
+        };
+        /** PurposeSettingFormatOut */
+        PurposeSettingFormatOut: {
+            /** Builtin */
+            builtin: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Levels */
+            levels: {
+                [key: string]: "full" | "basic";
+            };
+            /** Requires */
+            requires: string[];
+            /** Solver */
+            solver: string;
+        };
+        /** PurposeSettingOut */
+        PurposeSettingOut: {
+            /** Addon */
+            addon: boolean;
+            /** Basic Note */
+            basic_note: string;
+            /** Builtin */
+            builtin: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Empty */
+            empty: boolean;
+            /** Hidden */
+            hidden: boolean;
+            /** Hint */
+            hint: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Models */
+            models: string;
+            /** Plastic */
+            plastic: boolean;
+        };
+        /** PurposeSettingsOut */
+        PurposeSettingsOut: {
+            /** Formats */
+            formats: components["schemas"]["PurposeSettingFormatOut"][];
+            /** Purposes */
+            purposes: components["schemas"]["PurposeSettingOut"][];
+            /** Solvers */
+            solvers: string[];
         };
         /** PurposeSolverOut */
         PurposeSolverOut: {
@@ -31219,6 +31426,224 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaterialPurposesOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_purpose_settings_api_fitting_purpose_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+        };
+    };
+    classify_format_api_fitting_purpose_settings_formats__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposeFormatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_format_api_fitting_purpose_settings_formats__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_purposes_api_fitting_purpose_settings_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposeOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_purpose_api_fitting_purpose_settings_purposes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_purpose_api_fitting_purpose_settings_purposes__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_purpose_api_fitting_purpose_settings_purposes__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposeSettingsOut"];
                 };
             };
             /** @description Validation Error */
