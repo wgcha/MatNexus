@@ -30,9 +30,9 @@ vi.mock('@/shared/auth/AuthContext', () => ({
   useAuth: () => ({ user: { is_system_admin: false, memberships: [] } }),
 }))
 
-function sidebar() {
+function sidebar(at = '/') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <Sidebar collapsed={false} />
     </MemoryRouter>
   )
@@ -144,5 +144,33 @@ describe('모드 스위치', () => {
     expect(screen.queryByRole('link', { name: '시편' })).not.toBeInTheDocument()
     expect(window.localStorage.getItem('mnx.mode')).toBe('easy')
     window.localStorage.clear()
+  })
+})
+
+describe('CAE 플러그인 메뉴', () => {
+  const PROGRAMS = ['HyperMesh', 'Ansys', 'Abaqus']
+
+  it('접혀 있다가 누르면 세 프로그램이 나오고, 다시 누르면 접힌다', async () => {
+    window.localStorage.clear()
+    sidebar('/easy')
+    const folder = await screen.findByRole('button', { name: 'CAE 플러그인' })
+    expect(folder).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'HyperMesh' })).not.toBeInTheDocument()
+
+    act(() => folder.click())
+    expect(PROGRAMS.map((name) => screen.getByRole('link', { name }).getAttribute('href'))).toEqual([
+      '/easy/hypermesh',
+      '/easy/ansys',
+      '/easy/abaqus',
+    ])
+
+    act(() => folder.click())
+    expect(screen.queryByRole('link', { name: 'HyperMesh' })).not.toBeInTheDocument()
+  })
+
+  it('하위 화면으로 바로 들어오면 펴진 채로 지금 자리를 보인다', async () => {
+    window.localStorage.clear()
+    sidebar('/easy/ansys')
+    expect(await screen.findByRole('link', { name: 'Ansys' })).toHaveAttribute('aria-current', 'page')
   })
 })

@@ -5,7 +5,10 @@
  * 찌그러지지 않고 그대로 잘려 나간다.
  */
 
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { UNKNOWN_VERSION, systemApi } from '@/shared/api/system'
 import { useAuth } from '@/shared/auth/AuthContext'
@@ -27,7 +30,7 @@ import {
   manageGroups,
   visibleGroups,
 } from '@/shared/layout/navigation'
-import type { NavCounter } from '@/shared/layout/navigation'
+import type { NavCounter, NavFolder, NavItem, NavMenu } from '@/shared/layout/navigation'
 import { rememberRealm, useRealm } from '@/shared/layout/realm'
 import { useUnreadNotices } from '@/shared/layout/useUnreadNotices'
 import { useResource } from '@/shared/hooks/useResource'
@@ -35,6 +38,54 @@ import { useResource } from '@/shared/hooks/useResource'
 interface SidebarProps {
   collapsed: boolean
   onNavigate?: () => void
+}
+
+/**
+ * 접었다 펴는 메뉴. **하위 화면에 서 있으면 펴 둔다** — 주소로 바로 들어온 사람이
+ * 지금 어디인지 메뉴에서 볼 수 있어야 한다. 그 뒤로는 사람이 누른 대로 둔다.
+ */
+function FolderItem({
+  folder,
+  renderLink,
+}: {
+  folder: NavFolder
+  renderLink: (item: NavItem, nested: boolean) => ReactNode
+}) {
+  const { pathname } = useLocation()
+  const inside = folder.children.some((child) => pathname === child.to)
+  const [open, setOpen] = useState(inside)
+  const [wasInside, setWasInside] = useState(inside)
+  if (inside !== wasInside) {
+    setWasInside(inside)
+    if (inside) setOpen(true)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn(
+          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
+          'hover:bg-sidebar-accent/60 hover:text-foreground',
+          inside ? 'text-foreground font-medium' : 'text-muted-foreground'
+        )}
+      >
+        <folder.icon className="size-4 shrink-0" />
+        <span className="truncate">{folder.label}</span>
+        <ChevronRight
+          className={cn('ml-auto size-4 shrink-0 transition-transform', open && 'rotate-90')}
+        />
+      </button>
+      {open && (
+        <ul className="mt-0.5 space-y-0.5">
+          {folder.children.map((child) => (
+            <li key={child.label}>{renderLink(child, true)}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
 }
 
 function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
@@ -67,12 +118,50 @@ function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
     unreadNotices: { value: unreadNotices, title: `안 읽은 공지 ${unreadNotices}건` },
   }
   const viewer = { isSystemAdmin: isSystemAdmin(user), isAnyManager: isAnyManager(user) }
-  const groups =
+  const groups: NavMenu[] =
     mode === 'easy'
       ? EASY_GROUPS
       : mode === 'manage'
         ? manageGroups(viewer)
         : visibleGroups(viewer, realm)
+
+  const renderLink = (item: NavItem, nested = false) => (
+    <NavLink
+      to={itemHref(item)}
+      end={item.end}
+      onClick={() => {
+        // 고급 메뉴를 쓴 사람은 고급으로 기억한다 — 안 하면 「홈」(`/`)이
+        // 첫 접속으로 읽혀 일반 홈으로 튄다.
+        rememberMode(mode)
+        onNavigate?.()
+      }}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
+          nested && 'pl-8',
+          isActive
+            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+            : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground',
+        )
+      }
+    >
+      {!nested && <item.icon className="size-4 shrink-0" />}
+      <span className="truncate">{item.label}</span>
+      {item.counter && counts[item.counter].value > 0 && (
+        <span
+          className="bg-primary text-primary-foreground ml-auto shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-medium tabular-nums"
+          title={counts[item.counter].title}
+        >
+          {counts[item.counter].value > 99 ? '99+' : counts[item.counter].value}
+        </span>
+      )}
+      {item.pending && (
+        <span className="text-muted-foreground/70 ml-auto shrink-0 rounded border px-1 text-[10px] leading-4">
+          미구현
+        </span>
+      )}
+    </NavLink>
+  )
 
   return (
     <div className="flex h-full w-60 flex-col">
@@ -189,40 +278,11 @@ function SidebarBody({ onNavigate }: Omit<SidebarProps, 'collapsed'>) {
             <ul className="space-y-0.5">
               {group.items.map((item) => (
                 <li key={item.label}>
-                  <NavLink
-                    to={itemHref(item)}
-                    end={item.end}
-                    onClick={() => {
-                      // 고급 메뉴를 쓴 사람은 고급으로 기억한다 — 안 하면 「홈」(`/`)이
-                      // 첫 접속으로 읽혀 일반 홈으로 튄다.
-                      rememberMode(mode)
-                      onNavigate?.()
-                    }}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors',
-                        isActive
-                          ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-                          : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground',
-                      )
-                    }
-                  >
-                    <item.icon className="size-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                    {item.counter && counts[item.counter].value > 0 && (
-                      <span
-                        className="bg-primary text-primary-foreground ml-auto shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-medium tabular-nums"
-                        title={counts[item.counter].title}
-                      >
-                        {counts[item.counter].value > 99 ? '99+' : counts[item.counter].value}
-                      </span>
-                    )}
-                    {item.pending && (
-                      <span className="text-muted-foreground/70 ml-auto shrink-0 rounded border px-1 text-[10px] leading-4">
-                        미구현
-                      </span>
-                    )}
-                  </NavLink>
+                  {'children' in item ? (
+                    <FolderItem folder={item} renderLink={renderLink} />
+                  ) : (
+                    renderLink(item)
+                  )}
                 </li>
               ))}
             </ul>
