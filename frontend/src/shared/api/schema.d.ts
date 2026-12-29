@@ -13064,7 +13064,7 @@ export interface components {
             /** Items */
             items: components["schemas"]["CommissionItemIn"][];
             /** Lab Workspace Slug */
-            lab_workspace_slug: string;
+            lab_workspace_slug?: string | null;
             /** Material Hint */
             material_hint?: string | null;
             /**
@@ -13085,6 +13085,11 @@ export interface components {
             submit: boolean;
             /** Title */
             title: string;
+            /**
+             * To Stewards
+             * @default false
+             */
+            to_stewards: boolean;
         };
         /** CommissionDetailOut */
         CommissionDetailOut: {
@@ -13169,6 +13174,8 @@ export interface components {
             status_label: string;
             /** Title */
             title: string;
+            /** To Stewards */
+            to_stewards: boolean;
         };
         /** CommissionEventOut */
         CommissionEventOut: {
@@ -13352,6 +13359,8 @@ export interface components {
             status_label: string;
             /** Title */
             title: string;
+            /** To Stewards */
+            to_stewards: boolean;
         };
         /** CommissionStatusOut */
         CommissionStatusOut: {

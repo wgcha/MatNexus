@@ -3,6 +3,7 @@
  *
  * 새 절차를 만들지 않는다: 내면 기존 측정 의뢰(`/commissions`)가 한 건 서고, 접수 · 진행 ·
  * 결과 전달은 지금까지와 똑같이 흐른다. 여기서 하는 일은 무엇이 모자란지 채워 주는 것이다.
+ * **받는 쪽은 고르지 않는다** — 언제나 자료 관리자다(ADR 0106).
  */
 
 import { useState } from 'react'
@@ -14,9 +15,7 @@ import { easyApi, shortfall, stateFor } from '@/modules/easy/api'
 import type { MaterialPurposes, Purpose, SolverState } from '@/modules/easy/api'
 import { readFlow } from '@/modules/easy/flow'
 import { SELECT_CLASS } from '@/modules/easy/parts'
-import { useRemembered } from '@/modules/easy/store'
 import { materialsApi } from '@/modules/materials/api'
-import { workspacesApi } from '@/modules/workspaces/api'
 import { ErrorNotice } from '@/shared/components/ErrorNotice'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
@@ -68,13 +67,10 @@ export default function EasyRequestNewPage() {
   const navigate = useNavigate()
   const purposes = useResource(() => easyApi.purposes(), [])
   const states = useResource(() => easyApi.readiness(asked.materials), [asked.materials.join()])
-  const labs = useResource(() => workspacesApi.options(), [])
 
   const [name, setName] = useState('')
   const [purposeKey, setPurpose] = useState(asked.purpose)
   const [solver, setSolver] = useState(asked.solver)
-  const [lastLab, rememberLab] = useRemembered('lab')
-  const [pickedLab, setLab] = useState<string | null>(null)
   const [due, setDue] = useState('')
   // 시험데이터 단계에서 넘어왔으면 카드를 못 만든 까닭이 적혀 있다.
   const given = (useLocation().state as { memo?: string } | null)?.memo ?? ''
@@ -90,8 +86,6 @@ export default function EasyRequestNewPage() {
     ...(purpose?.unsupported ?? []).map((label) => ({ key: label, label })),
   ]
   const solverLabel = solvers.find((one) => one.key === solver)?.label ?? ''
-  const lab =
-    pickedLab ?? (labs.data?.some((one) => one.slug === lastLab) ? (lastLab ?? '') : '')
   const lines = requestItems(rows, purpose, solver)
   const items = lines.filter((one) => !dropped.has(one))
 
@@ -105,7 +99,6 @@ export default function EasyRequestNewPage() {
     ...(asked.materials.length > 0 && !states.data ? ['재료 정보'] : []),
     ...(subject ? [] : ['재료']),
     ...(purpose ? [] : ['사용목적']),
-    ...(lab ? [] : ['받는 부서']),
     ...(items.length > 0 ? [] : ['필요한 물성']),
   ]
 
@@ -130,7 +123,7 @@ export default function EasyRequestNewPage() {
         ].join('\n'),
         sample_id: samples.length === 1 ? samples[0].id : null,
         material_hint: samples.length === 1 ? null : cut(hint, 2000),
-        lab_workspace_slug: lab,
+        to_stewards: true,
         due_on: due || null,
         priority: 'normal',
         items: items.map(
@@ -138,7 +131,6 @@ export default function EasyRequestNewPage() {
         ),
         submit: true,
       })
-      rememberLab(lab)
       navigate(`/commissions/${made.id}`)
     } catch (caught) {
       setFailed(caught instanceof Error ? caught : new Error('요청을 내지 못했습니다.'))
@@ -150,9 +142,9 @@ export default function EasyRequestNewPage() {
     <div>
       <PageHeader
         title="물성카드 요청"
-        description="내면 받는 부서에 측정 의뢰로 접수됩니다. 진행 상황은 「내 요청」 에서 봅니다."
+        description="요청은 자료 관리자가 받습니다. 진행 상황은 「내 요청」 에서 봅니다."
       />
-      <ErrorNotice error={purposes.error ?? states.error ?? labs.error} className="mb-4" />
+      <ErrorNotice error={purposes.error ?? states.error} className="mb-4" />
       <form
         className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
         onSubmit={(event) => {
@@ -219,22 +211,6 @@ export default function EasyRequestNewPage() {
                   {solvers.map((one) => (
                     <option key={one.key} value={one.key}>
                       {one.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="easy-req-lab">받는 부서</Label>
-                <select
-                  id="easy-req-lab"
-                  className={SELECT_CLASS}
-                  value={lab}
-                  onChange={(event) => setLab(event.target.value)}
-                >
-                  <option value="">고르세요</option>
-                  {(labs.data ?? []).map((one) => (
-                    <option key={one.slug} value={one.slug}>
-                      {one.path || one.name}
                     </option>
                   ))}
                 </select>

@@ -47,10 +47,6 @@ const ALLOWED: Record<string, { to: string; why: string }[]> = {
       to: 'commissions',
       why: '「물성카드 요청」 은 측정 의뢰 한 건이다. 새 절차를 만들지 않으려고 의뢰 모듈의 API 와 상태 색을 그대로 쓴다.',
     },
-    {
-      to: 'workspaces',
-      why: '요청을 받는 부서를 고른다 — 부서 목록은 부서 모듈의 API 다(commissions 와 같은 까닭).',
-    },
   ],
   commissions: [
     {

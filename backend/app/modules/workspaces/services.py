@@ -19,7 +19,7 @@ from app.jobs import kinds, queue
 from app.modules.accounts.models import User
 from app.modules.materials.models import Material
 from app.modules.pipelines.models import PipelineConnector
-from app.modules.workspaces.models import Workspace, WorkspaceMember
+from app.modules.workspaces.models import KIND_STEWARDS, Workspace, WorkspaceMember
 from app.modules.workspaces.schemas import (
     MemberOut,
     WorkspaceOption,
@@ -109,7 +109,8 @@ def ordered_tree(db: Session) -> list[tuple[Workspace, int, str]]:
     부모가 없는(끊어진) 행도 뿌리로 취급해 반드시 내보낸다. 데이터가 이상해도
     **화면에서 사라지는 것이 가장 나쁘다** — 사라지면 고칠 수도 없다.
     """
-    rows = list(db.scalars(select(Workspace)))
+    # 「자료 관리자」 자리는 부서가 아니다 — 조직도에 서면 멤버 없는 부서로 읽힌다.
+    rows = list(db.scalars(select(Workspace).where(Workspace.kind != KIND_STEWARDS)))
     by_parent: dict[uuid.UUID | None, list[Workspace]] = {}
     known = {row.id for row in rows}
     for row in rows:

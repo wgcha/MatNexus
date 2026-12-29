@@ -77,8 +77,6 @@ beforeEach(() => {
   get.mockImplementation((path: string) => {
     if (path === '/fitting/purposes') return Promise.resolve([DROP])
     if (path === '/fitting/unit-systems') return Promise.resolve(UNITS)
-    if (path === '/workspaces/options')
-      return Promise.resolve([{ slug: 'lab', name: '시험랩', path: '시험랩', depth: 0 }])
     if (path.startsWith('/fitting/substitutes?')) return Promise.resolve(substitutes)
     if (path === '/materials/c') return Promise.resolve({ id: 'c', record_name: '재료 c' })
     if (path.endsWith('/samples')) return Promise.resolve([{ id: 's1' }])
@@ -242,10 +240,10 @@ describe('요청', () => {
     page(<EasyRequestNewPage />, '/easy/requests/new?m=c&purpose=drop&solver=dyna')
     await screen.findByText('재료 c')
     await screen.findByText('속도별 소성 표')
-    await screen.findByRole('option', { name: '시험랩' })
     const send = screen.getByRole('button', { name: '요청 보내기' })
-    expect(send).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('받는 부서'), { target: { value: 'lab' } })
+    // 받는 쪽은 고르지 않는다 — 자료 관리자로 정해져 있다.
+    expect(screen.queryByLabelText(/받는/)).not.toBeInTheDocument()
+    expect(send).toBeEnabled()
     fireEvent.click(send)
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
@@ -254,7 +252,7 @@ describe('요청', () => {
           title: '재료 c · 낙하 · 충격 · LS-DYNA',
           sample_id: 's1',
           material_hint: null,
-          lab_workspace_slug: 'lab',
+          to_stewards: true,
           items: [{ property_hint: '속도별 소성 표', count: 1 }],
           submit: true,
         })

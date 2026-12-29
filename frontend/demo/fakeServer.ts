@@ -288,6 +288,8 @@ export function createServer(data: Recorded) {
       events: [{ ...structuredClone(like.events[0]), id: 'demo-event-0', at: now }],
     }
     if (lab) made.lab_workspace = { slug: lab.slug, name: lab.name }
+    made.to_stewards = Boolean(body.to_stewards)
+    if (made.to_stewards) made.lab_workspace = { slug: '_data-stewards', name: '자료 관리자' }
     permit(made, 'submitted')
     commissions.unshift(made)
     return made

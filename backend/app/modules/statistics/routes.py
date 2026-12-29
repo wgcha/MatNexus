@@ -1073,11 +1073,7 @@ def overview(
                     permissions.visible_commissions(db, user).with_only_columns(Commission.id)
                 ),
                 Commission.status == "submitted",
-                Commission.lab_workspace_id.in_(
-                    select(WorkspaceMember.workspace_id).where(
-                        WorkspaceMember.user_id == user.id
-                    )
-                )
+                Commission.lab_workspace_id.in_(permissions.receiving_workspace_ids(user))
                 if not user.is_system_admin
                 else true(),
             )
@@ -1088,11 +1084,7 @@ def overview(
                     permissions.visible_commissions(db, user).with_only_columns(Commission.id)
                 ),
                 Commission.status == "in_progress",
-                Commission.lab_workspace_id.in_(
-                    select(WorkspaceMember.workspace_id).where(
-                        WorkspaceMember.user_id == user.id
-                    )
-                )
+                Commission.lab_workspace_id.in_(permissions.receiving_workspace_ids(user))
                 if not user.is_system_admin
                 else true(),
             )

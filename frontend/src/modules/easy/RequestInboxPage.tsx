@@ -34,7 +34,7 @@ export default function RequestInboxPage() {
     <div>
       <PageHeader
         title="요청 접수함"
-        description={`${everywhere ? '모든 부서의' : '우리 부서가 받은'} 요청입니다. 줄을 열어 접수 · 시험 연결 · 결과 전달을 합니다.`}
+        description={`${everywhere ? '들어온 모든' : '내가 받는 쪽인'} 요청입니다. 줄을 열어 접수 · 시험 연결 · 결과 전달을 합니다.`}
         actions={
           <Button variant="outline" asChild>
             <Link to="/commissions">측정 의뢰 전체</Link>

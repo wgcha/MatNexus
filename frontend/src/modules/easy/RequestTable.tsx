@@ -28,7 +28,7 @@ export function RequestTable({
   side,
 }: {
   items: Commission[]
-  /** 어느 쪽에서 보나 — 상대 부서만 적는다. */
+  /** 어느 쪽에서 보나 — 상대만 적는다. */
   side: 'mine' | 'received'
 }) {
   return (
@@ -37,7 +37,7 @@ export function RequestTable({
         <TableRow>
           <TableHead className="w-px">번호</TableHead>
           <TableHead>요청</TableHead>
-          <TableHead>{side === 'mine' ? '받는 부서' : '낸 사람 → 받는 부서'}</TableHead>
+          <TableHead>{side === 'mine' ? '받는 쪽' : '낸 사람 → 받는 쪽'}</TableHead>
           <TableHead>상태</TableHead>
           <TableHead>진행</TableHead>
           <TableHead>희망일</TableHead>
