@@ -131,3 +131,18 @@ describe('안 읽은 공지 수', () => {
     expect(await within(noticeLink()).findByText('1')).toBeInTheDocument()
   })
 })
+
+describe('모드 스위치', () => {
+  it('권한이 없으면 관리가 없고, 일반을 누르면 짧은 메뉴로 바뀐다', async () => {
+    window.localStorage.clear()
+    sidebar()
+    const modes = within(screen.getByRole('tablist', { name: '모드' }))
+    expect(modes.getAllByRole('tab').map((one) => one.textContent)).toEqual(['일반', '고급'])
+    expect(await screen.findByRole('link', { name: '시편' })).toBeInTheDocument()
+    act(() => modes.getByRole('tab', { name: '일반' }).click())
+    expect(await screen.findByRole('link', { name: '물성카드 받기' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '시편' })).not.toBeInTheDocument()
+    expect(window.localStorage.getItem('mnx.mode')).toBe('easy')
+    window.localStorage.clear()
+  })
+})

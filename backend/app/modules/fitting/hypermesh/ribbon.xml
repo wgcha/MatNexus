@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+    <actionlist>
+        <action tag="MatNexus_Open" text="Materials" tooltip="Search MatNexus and register a material card in this model" image="matnexus.png" command="tcl: ::MatNexus::launch" />
+    </actionlist>
+    <page tag="MatNexus_Page" text="MatNexus">
+        <group tag="MatNexus_Group" text="MatNexus">
+            <actiongroup tag="MatNexus_Actions" text="MatNexus">
+                <action actiontag="MatNexus_Open" />
+            </actiongroup>
+        </group>
+    </page>
+</root>

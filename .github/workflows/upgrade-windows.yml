@@ -1,0 +1,166 @@
+# 정식 갱신 — **원본이 도는 서버를 이 브랜치로 올려도 자료 · 설정 · 서비스가 그대로인가.**
+#
+# 간이 운영(pilot-windows)은 옆에 따로 까는 것만 본다. 8010 의 운영판 자체를 신규 UI 로 올리는 길은
+# `deploy.ps1` 이고, 되돌리는 길은 `rollback.ps1` 이다. 둘 다 여기서 진짜로 해 본다.
+
+name: Upgrade - Windows
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/deploy/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/upgrade-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: 원본 ${{ matrix.version }} 을 신규 UI 로 갱신 · 되돌리기
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 사용자 서버의 운영판(2026-12-29 확인) — 마이그레이션 둘이 더 돈다.
+          - { version: v1.344.0, base: 4fa1304 }
+          # 합쳐 둔 원본의 최신 — 새 마이그레이션이 없다.
+          - { version: v1.356.0, base: efc7213 }
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PROD: C:\Server\MatNexus
+      TOOLS: C:\Server\tools\MatNexus
+      BASE: ${{ matrix.base }}
+      ADMIN_PASSWORD: upgrade-ci-only-1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: '.python-version'
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: PostgreSQL 시작
+        run: |
+          $service = Get-Service -Name postgresql* | Select-Object -First 1
+          Set-Service -InputObject $service -StartupType Automatic
+          Start-Service -InputObject $service
+
+      - name: 원본 패키지 생성
+        run: |
+          git worktree add C:\base $env:BASE
+          if ($LASTEXITCODE -ne 0) { throw '원본 커밋을 못 꺼냈다' }
+          Set-Location C:\base
+          pwsh -File .\scripts\ci\package_deploy.ps1
+          if ($LASTEXITCODE -ne 0) { throw '원본 패키지 실패' }
+          Expand-Archive deploy\deploy_package.zip C:\old -Force
+
+      - name: 새 패키지 생성
+        run: |
+          pwsh -File .\scripts\ci\package_deploy.ps1
+          if ($LASTEXITCODE -ne 0) { throw '새 패키지 실패' }
+          Expand-Archive deploy\deploy_package.zip $env:TOOLS -Force
+
+      - name: 원본 설치
+        run: |
+          $python = python -c "import sys; print(sys.executable)"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File C:\old\install.ps1 -AppPath $env:PROD -DbPassword root -ZipPath C:\base\deploy\deploy_package.zip `
+            -PythonExe $python -SkipPrecheck -NoPgvector
+          if ($LASTEXITCODE -ne 0) { throw '원본 설치 실패' }
+          Push-Location "$env:PROD\backend"
+          & "${env:PROD}_venvs\backend\Scripts\python.exe" scripts\set_admin.py --email admin@matnexus.local `
+            --password $env:ADMIN_PASSWORD --no-force-change
+          Pop-Location
+          New-Item -ItemType Directory -Force "${env:PROD}_data\filestore\ci" | Out-Null
+          Set-Content "${env:PROD}_data\filestore\ci\sample.txt" 'production'
+
+      - name: 백업 · 갱신 · 되돌리기 · 다시 갱신
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'root'
+          $python = python -c "import sys; print(sys.executable)"
+          function Sql($sql) { ((& "$env:PGBIN\psql.exe" -h localhost -U postgres -d matnexus -tAc $sql) -join "`n").Trim() }
+          function Must($ok, $what) { if (-not $ok) { throw "실패: $what" }; Write-Host "확인: $what" }
+          function Run($script) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TOOLS\$script" @args | Out-Host; return $LASTEXITCODE }
+          function Code($path) {
+            try { return [int](Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8010$path" -Headers @{ Authorization = "Bearer $script:token" }).StatusCode }
+            catch { return [int]$_.Exception.Response.StatusCode }
+          }
+          # 갱신해도 그대로여야 하는 것 — .env(비밀키 · 외부 연결) · 스키마 · 자료 · 첨부 · 서비스가 가리키는 곳.
+          function Kept {
+            $state = @((Get-FileHash "$env:PROD\backend\.env").Hash)
+            $state += Sql 'select count(*) from users'
+            $state += Sql 'select count(*) from ci_mark'
+            $state += Get-Content "${env:PROD}_data\filestore\ci\sample.txt"
+            foreach ($name in 'MatNexus', 'MatNexusWorker', 'MatNexusMcp') {
+              $p = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name\Parameters"
+              $s = Get-CimInstance Win32_Service -Filter "Name='$name'"
+              $state += "$name|$($p.Application)|$($p.AppDirectory)|$($s.State)|$($s.StartMode)"
+            }
+            $state += (Get-ScheduledTask 'MatNexus-Watchdog').Actions[0].Arguments
+            $state -join "`n"
+          }
+          function Schema { Sql 'select version_num from alembic_version' }
+          function Wait-Up {
+            foreach ($i in 1..40) {
+              try { Invoke-RestMethod http://127.0.0.1:8010/api/health | Out-Host; return } catch { Start-Sleep 3 }
+            }
+            throw '서버가 답하지 않는다'
+          }
+
+          Sql 'create table ci_mark(x int); insert into ci_mark values (1)' | Out-Null
+          $body = @{ email = 'admin@matnexus.local'; password = $env:ADMIN_PASSWORD } | ConvertTo-Json
+          $script:token = (Invoke-RestMethod http://127.0.0.1:8010/api/auth/login -Method Post -Body $body -ContentType 'application/json').access_token
+          $before = Kept
+          $schema = Schema
+          Write-Host "$before`n$schema"
+          Must ((Code '/api/fitting/purposes') -eq 404) '원본에는 신규 UI 의 API 가 없다'
+
+          Must ((Run backup.ps1 -AppPath $env:PROD -BackupRoot C:\backup) -eq 0) '백업'
+          $dump = Get-ChildItem C:\backup\db\*.dump | Select-Object -First 1
+          & "$env:PGBIN\pg_restore.exe" --list $dump.FullName | Out-Null
+          Must ($LASTEXITCODE -eq 0 -and (Test-Path C:\backup\filestore\ci\sample.txt)) '백업에 DB 와 첨부가 있다'
+
+          $zip = "$PWD\deploy\deploy_package.zip"
+          Must ((Run deploy.ps1 -AppPath $env:PROD -ZipPath $zip -PythonExe $python) -eq 0) '갱신'
+          Wait-Up
+          Must ((Kept) -eq $before) '갱신해도 설정 · 자료 · 첨부 · 서비스 셋 · 감시가 그대로다'
+          Must ((Code '/api/auth/me') -eq 200) '갱신 전에 로그인한 사람이 그대로 쓴다'
+          Must ((Code '/api/fitting/purposes') -eq 200) '신규 UI 의 API 가 답한다'
+          Must ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8010/easy).Content -match '<div id="root"') '신규 화면이 열린다'
+
+          Must ((Run rollback.ps1 -AppPath $env:PROD) -eq 0) '프로그램만 되돌리기'
+          Wait-Up
+          Must ((Code '/api/fitting/purposes') -eq 404) '원본으로 돌아왔다'
+          Must ((Code '/api/auth/me') -eq 200) '되돌린 원본이 새 스키마의 DB 를 읽는다'
+          Must ((Code '/api/materials') -eq 200 -and (Code '/api/test-runs') -eq 200) '되돌린 원본의 목록이 열린다'
+          Must ((Kept) -eq $before) '되돌려도 자료가 그대로다'
+
+          Must ((Run deploy.ps1 -AppPath $env:PROD -ZipPath $zip -PythonExe $python) -eq 0) '다시 갱신'
+          Wait-Up
+          Must ((Code '/api/fitting/purposes') -eq 200 -and (Kept) -eq $before) '다시 갱신해도 그대로다'
+
+          # DB 까지 백업 시점으로. 서비스를 먼저 멈춘다 — 떠 있으면 비우는 동안 다시 붙는다.
+          Sql 'insert into ci_mark values (2)' | Out-Null
+          Must ((Run service.ps1 -AppPath $env:PROD -Action Stop) -eq 0) '서비스 멈춤'
+          Must ((Run rollback.ps1 -AppPath $env:PROD) -eq 0) '프로그램 되돌리기'
+          Must ((Run restore.ps1 -BackupRoot C:\backup -DbName matnexus -AppPath $env:PROD -Force) -eq 0) 'DB 복구'
+          Must ((Run service.ps1 -AppPath $env:PROD -Action Start) -eq 0) '서비스 시작'
+          Wait-Up
+          Must ((Schema) -eq $schema -and (Kept) -eq $before) '스키마와 자료가 백업 시점으로 돌아왔다'
+          Must ((Code '/api/auth/me') -eq 200 -and (Code '/api/fitting/purposes') -eq 404) '원본이 그 DB 로 돈다'
+          exit 0
+
+      - name: 로그
+        if: failure()
+        run: |
+          Get-ChildItem C:\Server\*_data\logs\*.log -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 60 -Encoding UTF8 }

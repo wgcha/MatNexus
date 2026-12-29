@@ -5,6 +5,9 @@
  * 자리를 바꾸면 조용히 틀리는 것이 아니라 아예 안 돈다.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import { missingSteps } from '@/modules/processing/gaps'
@@ -18,6 +21,14 @@ import {
 const at = (plugin: string) => TENSILE_STANDARD.findIndex((one) => one.plugin === plugin)
 const last = (plugin: string) =>
   TENSILE_STANDARD.map((one) => one.plugin).lastIndexOf(plugin)
+
+it('서버의 기본 처리와 같은 순서다', () => {
+  // 일반 화면은 서버가 이 순서로 돌린다(ADR 0105). 한쪽만 고치면 같은 시험이 두 값을 낸다.
+  const server: unknown = JSON.parse(
+    readFileSync(resolve(process.cwd(), '../backend/app/modules/processing/starters.json'), 'utf-8')
+  )
+  expect(server).toEqual(STARTERS)
+})
 
 describe('표준 단계', () => {
   it('gaps 가 짚는 것을 빠짐없이 담는다', () => {

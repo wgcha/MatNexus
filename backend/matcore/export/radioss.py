@@ -13,8 +13,9 @@ Altair 문서의 예제가 틀린 자리가 있었다 — LAW36 예제는 `fct_I
 
 ## Radioss 는 단위를 선언한다
 
-`/UNIT/1` 을 덱 머리에 두고 재료가 그 번호를 가리킨다(`/MAT/LAWnn/<id>/1`). 값은
-`render()` 가 이미 고른 계로 바꿔 놓았고, 여기서는 그 계를 선언할 뿐이다.
+`/BEGIN` 에 입력 버전과 함께 적는다. 값은 `render()` 가 이미 고른 계로 바꿔 놓았고,
+여기서는 그 계를 선언할 뿐이다. 전에는 `/UNIT/1` 만 두고 재료가 그 번호를 가리켰는데
+HyperMesh 가 그 파일을 못 읽었다(2026-12-28, ADR 0104).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from matcore.export import (
     ExportError,
     Need,
     Rendered,
+    _begin_block,
     _chunks,
     _fixed,
     _header,
@@ -47,7 +49,16 @@ MAX_RATE_CURVES = 100
 MAX_PRONY_TERMS = 100
 
 
+def _begin_starter(deck: Deck) -> list[str]:
+    return ["#RADIOSS STARTER", *_header(deck, "##"), *_begin_block(deck)]
+
+
 def _starter(deck: Deck) -> list[str]:
+    """옛 머리(`/UNIT/1`) — 확장 둘(`anisotropy` · `tensile_extras`)이 부른다.
+
+    그 덱의 재료 줄이 `/1` 로 이 번호를 가리켜서 여기만 바꾸면 없는 번호가 된다. 확장이
+    `_begin_starter` 로 옮겨 가면 지운다(확장과 중심은 PR 을 나눈다 — ADR 0104).
+    """
     return ["#RADIOSS STARTER", *_header(deck, "#"), *_unit_block(deck)]
 
 
@@ -66,7 +77,7 @@ def _rate_function_id(deck: Deck, index: int) -> int:
     extension="rad",
     suffix="_elastic",
     describe="/MAT/LAW1 — 선형 탄성. 소성 표가 없는 카드(문헌 값·DMA 선형 구간)용.",
-    keywords=("/MAT/LAW1/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW1/", "/BEGIN", "/END"),
     needs=(
         # RHO_I 는 자리 있는 필드다 — 명시적 솔버라 비울 수 없다(LAW36 과 같다).
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
@@ -81,7 +92,7 @@ def render_openradioss_elastic(deck: Deck) -> Rendered:
     assert youngs is not None and poisson is not None and density is not None
 
     notes: list[str] = []
-    lines = _starter(deck)
+    lines = _begin_starter(deck)
     if len(deck.rows("elastic")) > 1:
         # LAW1 은 상수 하나다. 표를 누르는 것은 조용히 할 일이 아니라 적는다.
         notes.append(
@@ -97,7 +108,7 @@ def render_openradioss_elastic(deck: Deck) -> Rendered:
             f"# E is the DMA storage modulus in the linear range - valid up to strain "
             f"{limit:.4g}."
         )
-    lines.append(f"/MAT/LAW1/{deck.solver_id}/1")
+    lines.append(f"/MAT/LAW1/{deck.solver_id}")
     lines.append(deck.name)
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))
@@ -116,7 +127,7 @@ def render_openradioss_elastic(deck: Deck) -> Rendered:
         "/MAT/LAW36 + 속도마다 /FUNCT — 속도별 소성 표를 그대로 싣는다. 속도 사이는 "
         "로그 보간(Fsmooth=2), 곡선은 소성변형률 속도로 고른다(VP=1)."
     ),
-    keywords=("/MAT/LAW36", "/FUNCT/", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW36", "/FUNCT/", "/BEGIN", "/END"),
     needs=(
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
         # 속도가 하나뿐이면 이 덱을 낼 이유가 없다 — 그건 `openradioss` 가 한다.
@@ -142,7 +153,7 @@ def render_openradioss_rate(deck: Deck) -> Rendered:
         raise ExportError(
             f"속도가 {len(curves)}개입니다 — LAW36 은 곡선을 {MAX_RATE_CURVES}개까지 받습니다."
         )
-    lines = _starter(deck)
+    lines = _begin_starter(deck)
     flat, said = law36_flat_elastic(deck)
     lines.extend(flat)
     notes.extend(said)
@@ -193,7 +204,7 @@ def _law42_lines(
     assert density is not None
     padded = terms + [(0.0, 0.0)] * (10 - len(terms))
     count = len(prony or [])
-    lines = [f"/MAT/LAW42/{deck.solver_id}/1", deck.name]
+    lines = [f"/MAT/LAW42/{deck.solver_id}", deck.name]
     lines.append(f"#{'RHO_I':>19}")
     lines.append(_fixed(density))
     lines.append(
@@ -227,6 +238,10 @@ def _rubber_poisson(deck: Deck) -> float:
     return poisson
 
 
+#: LAW42(Ogden 꼴)로 정확히 옮기는 초탄성 식 — 렌더러의 분기와 같다.
+LAW42_FAMILIES = ("neo_hookean", "mooney_rivlin", "ogden_1")
+
+
 @register_renderer(
     key="openradioss_hyperelastic",
     label="Radioss (초탄성)",
@@ -236,9 +251,21 @@ def _rubber_poisson(deck: Deck) -> float:
         "/MAT/LAW42(OGDEN) — Neo-Hookean·Mooney-Rivlin·Ogden 을 Ogden 꼴로 옮긴다. "
         "Yeoh·2차 다항식은 이 꼴로 못 적어 안 낸다. 비압축 정도는 카드의 푸아송비로 준다."
     ),
-    keywords=("/MAT/LAW42", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW42", "/BEGIN", "/END"),
     needs=(
-        Need("hyperelastic", rows_min=1),
+        Need(
+            "hyperelastic",
+            rows_min=1,
+            # **받는 식만 「가능」 이다**(2026-12-22, 기능 점검 F2). 블록만 보던 때 못 옮기는
+            # 식의 카드에도 형식 목록 · BOM 이 「가능」 이라 하고, 내려받으면 422 였다.
+            any_of=(("model", LAW42_FAMILIES), ("family", LAW42_FAMILIES)),
+            why=(
+                "Neo-Hookean · Mooney-Rivlin · Ogden 으로 맞춘 카드에서만 "
+                "냅니다 — Yeoh · 2차 다항식은 LAW42(Ogden 꼴)로 옮기면 다른 "
+                "재료가 됩니다. Abaqus · ANSYS · LS-DYNA · OptiStruct 형식을 "
+                "쓰세요."
+            ),
+        ),
         # **푸아송비를 지어내지 않는다.** 명시적 솔버는 체적 강성이 있어야 돌고, 그 값을
         # 0.495 로 채우면 잰 값인지 우리가 넣은 값인지 덱에서 모른다.
         Need("elastic", values=("poisson_ratio", "density")),
@@ -272,7 +299,7 @@ def render_openradioss_hyperelastic(deck: Deck) -> Rendered:
             f"Neo-Hookean·Mooney-Rivlin·Ogden 으로 맞춘 카드를 쓰세요."
         )
     shear = sum(mu * alpha for mu, alpha in terms) / 2.0
-    lines = _starter(deck)
+    lines = _begin_starter(deck)
     lines.append("# Nominal (engineering) stress fit - uniaxial data only.")
     lines.append(f"# {said}")
     lines.append(f"# Initial shear modulus sum(mu*alpha)/2 = {shear:.6g}")
@@ -295,7 +322,7 @@ def render_openradioss_hyperelastic(deck: Deck) -> Rendered:
         "/MAT/LAW42 + Prony — Neo-Hookean(장기 전단탄성률) 위에 Prony 항을 얹는다. "
         "작은 변형에서 선형 점탄성과 같다. 체적은 탄성(순간 값 그대로)."
     ),
-    keywords=("/MAT/LAW42", "/UNIT/1", "/END"),
+    keywords=("/MAT/LAW42", "/BEGIN", "/END"),
     needs=(
         Need("elastic", values=("youngs_modulus", "poisson_ratio", "density")),
         Need("viscoelastic", rows_min=1),
@@ -336,7 +363,7 @@ def render_openradioss_viscoelastic(deck: Deck) -> Rendered:
         f"ν 는 {poisson:g}).",
         "인장 E 를 전단 G 로 돌렸습니다 — 푸아송비가 시간에 안 변한다는 가정입니다.",
     ]
-    lines = _starter(deck)
+    lines = _begin_starter(deck)
     lines.append(f"# G0 = E0/(2(1+nu)) = {shear0:.6E}   (E0={youngs:.6E}, nu={poisson:g})")
     lines.append(f"# Ginf = (1 - sum g_i) G0 = {long_term:.6E}  -> mu_1 (alpha_1 = 2)")
     lines.append("# G_i = g_i G0 (absolute), tau_i = relaxation time")

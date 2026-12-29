@@ -15,8 +15,8 @@ https://github.com/OpenCourant/extlib/releases/download/upstream-latest-20260728
 ## 무엇을 하나
 
 예제 덱(`시뮬레이션 인풋 덱/예제/*-radioss_0000.rad`)의 재료·함수 블록을 빼고, 앱의 렌더러가
-낸 조각(`/UNIT/1` + `/MAT` + `/FUNCT`)을 넣어 돌린다. 모델·하중·출력은 예제 그대로라 결과를
-README 의 기대값이나 손계산과 견줄 수 있다.
+낸 조각(`/MAT` + `/FUNCT`, `/BEGIN` 은 예제 것)을 넣어 돌린다. 모델·하중·출력은 예제
+그대로라 결과를 README 의 기대값이나 손계산과 견줄 수 있다.
 
 이어서 **검증 모델**(`matcore.export.verify`)을 앱이 내려 주는 그대로 돌려 `expected.csv` 의
 끝 줄(진응력 · 반력)과 견준다 — 키트의 기대값이 틀리면 해석 담당이 맞는 덱을 틀렸다고 읽는다
@@ -348,7 +348,7 @@ def _splice(base: str, drop: tuple[str, ...], fragment: str) -> str:
             out.append(line)
     body = [
         line
-        for line in fragment.rstrip("\n").split("\n")
+        for line in export.split_radioss_begin(fragment.rstrip("\n").split("\n"))[1]
         if line not in ("#RADIOSS STARTER", "/END")
     ]
     end = len(out) - 1 - out[::-1].index("/END")

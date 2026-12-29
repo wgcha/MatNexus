@@ -15,7 +15,7 @@
 ## 규율 넷
 
 **하나 — 덱이 자기 단위계를 크게 말한다.** 솔버가 단위 블록을 주면 그것으로
-(OpenRadioss `/UNIT/1`), 없으면 주석으로(Abaqus). 파일 이름에도 들어간다.
+(OpenRadioss `/BEGIN`), 없으면 주석으로(Abaqus). 파일 이름에도 들어간다.
 
 **둘 — 인수를 손으로 적지 않는다.** 이 파일은 「이 SI 단위는 저 기호로 쓴다」
 만 정하고, 숫자는 `matcore.units` 가 만든다. `1e-12` 를 여기 적어 두면 그것이
@@ -152,7 +152,7 @@ class UnitSystem:
     mass: str
     length: str
     time: str
-    """솔버에 선언할 기본 단위 셋. `/UNIT/1` 과 Abaqus 주석이 이것을 쓴다."""
+    """솔버에 선언할 기본 단위 셋. `/BEGIN` 과 Abaqus 주석이 이것을 쓴다."""
     symbols: Mapping[str, str]
     """SI 단위 → 이 단위계의 기호. **값이 같아도 기호는 적는다.**"""
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -96,6 +96,8 @@ class Group:
     """이 묶음의 시험 온도(K) — 구성원 온도의 중앙값. `None` 은 **미기재**다(상온이라고
     단정하지 않는다). 2026-11-15: 전에는 23 ℃ 5건과 80 ℃ 3건이 한 평균 · 대표 곡선 · 카드가
     됐다."""
+    pending: tuple[TestRun, ...] = ()
+    """쓸 결과가 없는 시험(보류는 뺀다) — 일반 화면의 시험데이터 단계가 기본 처리를 돌린다."""
 
 
 def run_temperature(run: TestRun) -> float | None:
@@ -229,7 +231,12 @@ def pick_group(
 
 
 def groups_for_material(
-    db: Session, user: object, material_id: uuid.UUID, *, unique: bool = False
+    db: Session,
+    user: object,
+    material_id: uuid.UUID,
+    *,
+    unique: bool = False,
+    results: Mapping[uuid.UUID, uuid.UUID] | None = None,
 ) -> tuple[Material, list[Group]]:
     """재료 하나의 묶음들. 방향마다, **시험 온도마다** 따로 나온다.
 
@@ -240,6 +247,9 @@ def groups_for_material(
     지문(`Curve.fingerprint`)이 앞 시험(먼저 등록한 것)과 같으면 뺀다. 기본은 전처럼 다 센다 —
     재시험 · 반복 측정이 정상인 자리라 사람이 고른다. 어느 쪽이든 겹친 수는 `duplicates` 에
     선다.
+
+    `results` 는 시험마다 **채택 대신 쓸 결과**(시험 id → 결과 id)다 — 묶음의 것과 같은 뜻이고
+    (ADR 0085) 채택은 그대로다. 부르는 쪽이 카드에 그렇다고 적는다.
     """
     material = db.scalar(
         permissions.visible_materials(db, user).where(Material.id == material_id)  # type: ignore[arg-type]
@@ -267,12 +277,18 @@ def groups_for_material(
             (run, specimen)
         )
 
-    result_ids = [run.adopted_result_id for run, _ in rows if run.adopted_result_id]
-    adopted = {
-        item.id: item
+    wanted = {
+        run.id: result_id
+        for run, _ in rows
+        if (result_id := (results or {}).get(run.id, run.adopted_result_id))
+    }
+    used = {
+        item.test_run_id: item
         for item in db.scalars(
-            select(ProcessingResult).where(ProcessingResult.id.in_(result_ids))
+            select(ProcessingResult).where(ProcessingResult.id.in_(wanted.values()))
         )
+        # 남의 시험 결과를 끼워 넣지 못하게.
+        if wanted.get(item.test_run_id) == item.id
     }
     types = {
         item.id: item
@@ -295,9 +311,9 @@ def groups_for_material(
         ):
             items = [bucket[index] for index in sorted(places)]
             every = [
-                Member(run=run, result=adopted[run.adopted_result_id], specimen=specimen)
+                Member(run=run, result=used[run.id], specimen=specimen)
                 for run, specimen in items
-                if run.adopted_result_id and run.adopted_result_id in adopted
+                if run.id in used
             ]
             # **보류 중인 시험은 통계 · 카드에 안 들어간다**(VOC 60) — 몇 건 뺐는지는 말한다.
             members = [one for one in every if holds.usable(one.run)]
@@ -314,6 +330,9 @@ def groups_for_material(
                     unique=unique,
                     held=len(every) - len(members),
                     temperature_k=temperature_k,
+                    pending=tuple(
+                        run for run, _ in items if run.id not in used and holds.usable(run)
+                    ),
                 )
             )
     return material, groups

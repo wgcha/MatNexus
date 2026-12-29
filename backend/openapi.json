@@ -5206,6 +5206,102 @@
         "title": "CardSlotIn",
         "type": "object"
       },
+      "CardUpdateOut": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "card_code": {
+            "title": "Card Code",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "latest_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Code"
+          },
+          "material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Name"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "current",
+              "same",
+              "newer",
+              "stopped",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_code",
+          "format",
+          "state",
+          "alert",
+          "material_name",
+          "latest_code",
+          "message",
+          "changes"
+        ],
+        "title": "CardUpdateOut",
+        "type": "object"
+      },
+      "CardUpdatesIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsedCardIn"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "units": {
+            "default": "mm_n_tonne",
+            "description": "바뀐 값을 적을 단위계.",
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CardUpdatesIn",
+        "type": "object"
+      },
       "CardValueOut": {
         "description": "카드에 담기는 값 하나의 이름과 뜻. **화면이 이것만으로 칸을 그린다.**\n\n`processing` 의 `ProducedOut` 과 같은 것을 담지만 이름을 가른다 — 같은 클래스\n이름이 둘이면 OpenAPI 가 **양쪽 다** 이름을 바꿔 버려서, 손대지 않은 처리\n화면의 타입까지 깨진다. 실제로 한 번 깨뜨리고 알았다.",
         "properties": {
@@ -22954,6 +23050,73 @@
         "title": "MaterialPartUpdate",
         "type": "object"
       },
+      "MaterialPurposesOut": {
+        "properties": {
+          "catalog_material_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Material Id"
+          },
+          "catalog_material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Material Name"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurposeChosenCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "material_code": {
+            "title": "Material Code",
+            "type": "string"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeStateOut"
+            },
+            "title": "Purposes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "material_code",
+          "material_name",
+          "catalog_material_id",
+          "catalog_material_name",
+          "purposes"
+        ],
+        "title": "MaterialPurposesOut",
+        "type": "object"
+      },
       "MaterialStatisticsOut": {
         "properties": {
           "groups": {
@@ -26117,6 +26280,106 @@
           "count"
         ],
         "title": "PartFacetOut",
+        "type": "object"
+      },
+      "PartTreeMaterialOut": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family",
+          "category"
+        ],
+        "title": "PartTreeMaterialOut",
+        "type": "object"
+      },
+      "PartTreeOut": {
+        "properties": {
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreeProductOut"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "products",
+          "truncated"
+        ],
+        "title": "PartTreeOut",
+        "type": "object"
+      },
+      "PartTreePartOut": {
+        "properties": {
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreeMaterialOut"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "part_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Part Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part",
+          "part_codes",
+          "materials"
+        ],
+        "title": "PartTreePartOut",
+        "type": "object"
+      },
+      "PartTreeProductOut": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartTreePartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "parts"
+        ],
+        "title": "PartTreeProductOut",
         "type": "object"
       },
       "PatCreateRequest": {
@@ -29485,6 +29748,317 @@
           "card"
         ],
         "title": "PublishAskOut",
+        "type": "object"
+      },
+      "PurposeChosenCardOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lacks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lacks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "card_id",
+          "label",
+          "lacks"
+        ],
+        "title": "PurposeChosenCardOut",
+        "type": "object"
+      },
+      "PurposeFormatOut": {
+        "properties": {
+          "card_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Code"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "card_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Status"
+          },
+          "extension": {
+            "title": "Extension",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "full",
+              "basic"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeMissingOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "extension",
+          "level",
+          "ready",
+          "card_id",
+          "card_code",
+          "card_status",
+          "missing"
+        ],
+        "title": "PurposeFormatOut",
+        "type": "object"
+      },
+      "PurposeMissingOut": {
+        "properties": {
+          "has_data": {
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "tests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "tests",
+          "has_data"
+        ],
+        "title": "PurposeMissingOut",
+        "type": "object"
+      },
+      "PurposeOut": {
+        "properties": {
+          "basic_note": {
+            "title": "Basic Note",
+            "type": "string"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "models": {
+            "title": "Models",
+            "type": "string"
+          },
+          "solvers": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSolverOut"
+            },
+            "title": "Solvers",
+            "type": "array"
+          },
+          "unsupported": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "hint",
+          "models",
+          "basic_note",
+          "unsupported",
+          "solvers"
+        ],
+        "title": "PurposeOut",
+        "type": "object"
+      },
+      "PurposeReadinessRequest": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "material_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Material Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_ids"
+        ],
+        "title": "PurposeReadinessRequest",
+        "type": "object"
+      },
+      "PurposeSolverOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "PurposeSolverOut",
+        "type": "object"
+      },
+      "PurposeSolverStateOut": {
+        "properties": {
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeFormatOut"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "basic",
+              "data",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanted"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state",
+          "formats",
+          "wanted"
+        ],
+        "title": "PurposeSolverStateOut",
+        "type": "object"
+      },
+      "PurposeStateOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "solvers": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeSolverStateOut"
+            },
+            "title": "Solvers",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "basic",
+              "data",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "state",
+          "solvers"
+        ],
+        "title": "PurposeStateOut",
         "type": "object"
       },
       "QueueOut": {
@@ -36940,12 +37514,210 @@
         "title": "StructurePreviewOut",
         "type": "object"
       },
+      "SubstituteOut": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "values",
+              "grade"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "card_code": {
+            "title": "Card Code",
+            "type": "string"
+          },
+          "card_status": {
+            "title": "Card Status",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "format_label": {
+            "title": "Format Label",
+            "type": "string"
+          },
+          "grade": {
+            "title": "Grade",
+            "type": "string"
+          },
+          "material_code": {
+            "title": "Material Code",
+            "type": "string"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "same_category": {
+            "title": "Same Category",
+            "type": "boolean"
+          },
+          "same_grade": {
+            "title": "Same Grade",
+            "type": "boolean"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SubstituteValueOut"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "material_code",
+          "material_name",
+          "category",
+          "grade",
+          "same_category",
+          "same_grade",
+          "basis",
+          "card_code",
+          "card_status",
+          "format_label",
+          "values",
+          "unknown"
+        ],
+        "title": "SubstituteOut",
+        "type": "object"
+      },
+      "SubstituteValueOut": {
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "boolean"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "number"
+          },
+          "mine_source": {
+            "enum": [
+              "measured",
+              "declared",
+              "card",
+              "literature"
+            ],
+            "title": "Mine Source",
+            "type": "string"
+          },
+          "si_unit": {
+            "title": "Si Unit",
+            "type": "string"
+          },
+          "theirs": {
+            "title": "Theirs",
+            "type": "number"
+          },
+          "theirs_source": {
+            "enum": [
+              "measured",
+              "declared",
+              "card",
+              "literature"
+            ],
+            "title": "Theirs Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "si_unit",
+          "mine",
+          "theirs",
+          "mine_source",
+          "theirs_source",
+          "difference",
+          "close"
+        ],
+        "title": "SubstituteValueOut",
+        "type": "object"
+      },
+      "SubstitutesOut": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubstituteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "lacking": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lacking",
+            "type": "array"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "found",
+          "unknown",
+          "lacking",
+          "items"
+        ],
+        "title": "SubstitutesOut",
+        "type": "object"
+      },
       "SummaryImportItemOut": {
         "description": "한 줄의 결과.",
         "properties": {
           "conditions": {
             "additionalProperties": {
-              "type": "number"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
             },
             "default": {},
             "title": "Conditions",
@@ -38335,6 +39107,397 @@
           "sort_order"
         ],
         "title": "TestConditionFieldOut",
+        "type": "object"
+      },
+      "TestDataBranchOut": {
+        "properties": {
+          "bundles": {
+            "items": {
+              "$ref": "#/components/schemas/TestDataBundleOut"
+            },
+            "title": "Bundles",
+            "type": "array"
+          },
+          "orientation": {
+            "title": "Orientation",
+            "type": "string"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "string"
+          },
+          "temperature_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature K"
+          }
+        },
+        "required": [
+          "orientation",
+          "temperature_k",
+          "temperature",
+          "bundles"
+        ],
+        "title": "TestDataBranchOut",
+        "type": "object"
+      },
+      "TestDataBundleOut": {
+        "properties": {
+          "dated": {
+            "title": "Dated",
+            "type": "boolean"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/TestDataRunOut"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          }
+        },
+        "required": [
+          "day",
+          "dated",
+          "speed",
+          "runs"
+        ],
+        "title": "TestDataBundleOut",
+        "type": "object"
+      },
+      "TestDataCardIn": {
+        "properties": {
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "orientation": {
+            "title": "Orientation",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "stat": {
+            "default": "mean",
+            "enum": [
+              "mean",
+              "lower",
+              "upper"
+            ],
+            "title": "Stat",
+            "type": "string"
+          },
+          "temperature_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature K"
+          },
+          "test_run_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Test Run Ids",
+            "type": "array"
+          },
+          "test_type_key": {
+            "title": "Test Type Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "purpose",
+          "test_type_key",
+          "orientation",
+          "temperature_k",
+          "test_run_ids"
+        ],
+        "title": "TestDataCardIn",
+        "type": "object"
+      },
+      "TestDataCurrentOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "status"
+        ],
+        "title": "TestDataCurrentOut",
+        "type": "object"
+      },
+      "TestDataDefaultOut": {
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "integer"
+          },
+          "bundle": {
+            "title": "Bundle",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "branch",
+          "bundle"
+        ],
+        "title": "TestDataDefaultOut",
+        "type": "object"
+      },
+      "TestDataNewerOut": {
+        "properties": {
+          "card_code": {
+            "title": "Card Code",
+            "type": "string"
+          },
+          "card_day": {
+            "format": "date",
+            "title": "Card Day",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_code",
+          "card_day",
+          "day",
+          "count"
+        ],
+        "title": "TestDataNewerOut",
+        "type": "object"
+      },
+      "TestDataOut": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestDataCurrentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestDataDefaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestDataNewerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommended": {
+            "enum": [
+              "card",
+              "tests"
+            ],
+            "title": "Recommended",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/TestDataSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recommended",
+          "default",
+          "current",
+          "newer",
+          "sources"
+        ],
+        "title": "TestDataOut",
+        "type": "object"
+      },
+      "TestDataRunOut": {
+        "properties": {
+          "adopted": {
+            "title": "Adopted",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "adopted"
+        ],
+        "title": "TestDataRunOut",
+        "type": "object"
+      },
+      "TestDataSourceOut": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/TestDataBranchOut"
+            },
+            "title": "Branches",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "left_out": {
+            "title": "Left Out",
+            "type": "integer"
+          },
+          "linear_only": {
+            "title": "Linear Only",
+            "type": "boolean"
+          },
+          "min_runs": {
+            "title": "Min Runs",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "stats": {
+            "items": {
+              "$ref": "#/components/schemas/TestDataStatOut"
+            },
+            "title": "Stats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "reason",
+          "linear_only",
+          "stats",
+          "min_runs",
+          "branches",
+          "start",
+          "left_out"
+        ],
+        "title": "TestDataSourceOut",
+        "type": "object"
+      },
+      "TestDataStatOut": {
+        "properties": {
+          "key": {
+            "enum": [
+              "mean",
+              "lower",
+              "upper"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "TestDataStatOut",
         "type": "object"
       },
       "TestRunDetailOut": {
@@ -40693,6 +41856,26 @@
           "views"
         ],
         "title": "UsageWorkspaceOut",
+        "type": "object"
+      },
+      "UsedCardIn": {
+        "properties": {
+          "card_code": {
+            "maxLength": 20,
+            "title": "Card Code",
+            "type": "string"
+          },
+          "format": {
+            "maxLength": 80,
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_code",
+          "format"
+        ],
+        "title": "UsedCardIn",
         "type": "object"
       },
       "UserOut": {
@@ -48074,6 +49257,52 @@
         ]
       }
     },
+    "/api/fitting/card-updates": {
+      "post": {
+        "description": "모델에 넣은 카드마다 최신인지. 보낸 차례대로 준다.\n\nPOST 인 까닭은 목록을 몸에 싣기 때문이다 — 아무것도 저장하지 않는다. 모르는 번호가 섞여도\n거절하지 않는다: 하나 때문에 나머지 재료의 답을 못 받으면 안 된다.",
+        "operationId": "card_updates_api_fitting_card_updates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardUpdatesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CardUpdateOut"
+                  },
+                  "title": "Response Card Updates Api Fitting Card Updates Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Card Updates",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/cards": {
       "get": {
         "description": "물성 카드 목록.\n\n**거르는 일은 서버가 한다.** 앞 50장만 받아 화면에서 거르면 뒤엣것이 없는\n카드가 된다 — 재료 목록 패널이 같은 이유로 그렇게 되어 있다.\n\n`test_type_key=none` 은 **시험 없이 만든 카드**다(ADR 0016). `owner=none`\n은 소속 부서가 없는 재료의 카드다.",
@@ -50171,6 +51400,141 @@
         ]
       }
     },
+    "/api/fitting/plugins/abaqus": {
+      "get": {
+        "description": "Abaqus/CAE 플러그인 zip. **토큰은 싣지 않는다**(HyperMesh 와 같다).\n\n파이썬은 ASCII 로 — Abaqus 2023 까지의 Python 2.7 과 그 뒤의 3.10 이 함께 읽는다.",
+        "operationId": "abaqus_plugin_api_fitting_plugins_abaqus_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Abaqus Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/plugins/hypermesh": {
+      "get": {
+        "description": "플러그인 zip. **토큰은 싣지 않는다** — 받은 파일을 동료에게 넘기면 자격까지 넘어간다.",
+        "operationId": "hypermesh_plugin_api_fitting_plugins_hypermesh_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hypermesh Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/plugins/mechanical": {
+      "get": {
+        "description": "Ansys Mechanical 스크립트 하나. **토큰은 싣지 않는다**(HyperMesh 와 같다).",
+        "operationId": "mechanical_plugin_api_fitting_plugins_mechanical_get",
+        "parameters": [
+          {
+            "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+            "in": "query",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "description": "플러그인이 부를 이 서버의 주소. 화면이 제 주소를 준다.",
+              "maxLength": 200,
+              "pattern": "^https?://[A-Za-z0-9.\\-\\[\\]:]+$",
+              "title": "Server",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mechanical Plugin",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/preview": {
       "post": {
         "description": "**저장하지 않고** 여러 식을 견줘 본다.\n\n상대 RMSE 순으로 주되 **어느 것이 맞는지는 고르지 않는다.** 적합 구간에서\n비슷한 두 식이 그 밖에서 갈리고, 어디까지 쓸 것인지는 해석하는 사람이 안다.",
@@ -50213,6 +51577,78 @@
         ]
       }
     },
+    "/api/fitting/purpose-readiness": {
+      "post": {
+        "description": "재료마다 · 목적마다 어느 솔버 카드가 나오나. 보낸 차례대로 준다.\n\nPOST 인 까닭은 재료 목록을 몸에 싣기 때문이다 — 아무것도 저장하지 않는다. 지워진 재료는\n빠진다(바구니에 담아 둔 뒤 지워질 수 있다).",
+        "operationId": "purpose_readiness_api_fitting_purpose_readiness_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposeReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaterialPurposesOut"
+                  },
+                  "title": "Response Purpose Readiness Api Fitting Purpose Readiness Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purpose Readiness",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/purposes": {
+      "get": {
+        "description": "사용목적 표. 화면이 목적 이름이나 솔버를 따로 들지 않는다.",
+        "operationId": "list_purposes_api_fitting_purposes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PurposeOut"
+                  },
+                  "title": "Response List Purposes Api Fitting Purposes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Purposes",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
     "/api/fitting/resample-methods": {
       "get": {
         "description": "소성 표의 점을 다시 고르는 방법들.\n\n**화면이 적어 두지 않는다** — 새 방법을 더할 때 두 곳을 고치게 되고, 그때 한 곳을\n빠뜨린다(형식 프로파일·덱 정의·레지스트리에서 반복해 내린 판단이다).",
@@ -50234,6 +51670,169 @@
           }
         },
         "summary": "Resample Methods",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/substitutes": {
+      "get": {
+        "description": "목적에 **맞는**(`full`) 카드가 있는 재료만 권한다 — 모자란 카드를 남의 재료로 받으면\n두 번 어긋난다.",
+        "operationId": "find_substitutes_api_fitting_substitutes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`GET /fitting/purposes` 의 key",
+            "in": "query",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "description": "`GET /fitting/purposes` 의 key",
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
+            "description": "그 목적의 솔버 key",
+            "in": "query",
+            "name": "solver",
+            "required": true,
+            "schema": {
+              "description": "그 목적의 솔버 key",
+              "title": "Solver",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Substitutes",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/test-data": {
+      "get": {
+        "description": "카드로 만들 수 있는 시험을 원천 · 방향/온도 · 시험일로 나눠 준다.",
+        "operationId": "test_data_of_api_fitting_test_data_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`GET /fitting/purposes` 의 key",
+            "in": "query",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "description": "`GET /fitting/purposes` 의 key",
+              "title": "Purpose",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDataOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Data Of",
+        "tags": [
+          "fitting"
+        ]
+      }
+    },
+    "/api/fitting/test-data/card": {
+      "post": {
+        "description": "고른 시험으로 초안 카드를 만든다. **같은 선택 · 같은 값의 카드가 있으면 그것을 준다** —\n같은 단추를 누를 때마다 초안이 쌓이지 않게.\n\n채택 전 시험은 여기서 기본 처리를 돌린다. **경고나 실패한 단계가 하나라도 있으면 아무것도\n저장하지 않고** `MNX-FITTING-0058` 로 까닭(`details.reasons`)을 준다.",
+        "operationId": "create_test_data_card_api_fitting_test_data_card_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestDataCardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Test Data Card",
         "tags": [
           "fitting"
         ]
@@ -53845,6 +55444,28 @@
           }
         },
         "summary": "Import Bom",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/parts/tree": {
+      "get": {
+        "description": "제품 → 부품 → 재료 — **제품으로 재료를 찾아 들어간다.** 한 재료가 여러 부품에 선다.",
+        "operationId": "parts_tree_api_materials_parts_tree_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartTreeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Parts Tree",
         "tags": [
           "materials"
         ]

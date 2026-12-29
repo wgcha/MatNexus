@@ -67,7 +67,7 @@ class Test형식:
 
     def test_openradioss_는_소성변형률이_먼저다(self) -> None:
         text = export.render("openradioss", CARD).text
-        assert "/MAT/LAW36/42/1" in text
+        assert "/MAT/LAW36/42\n" in text
         assert "/FUNCT/42" in text
         # X=소성변형률, Y=응력.
         assert "  0.000000000000E+00     2.500000000E+08" in text
@@ -87,7 +87,7 @@ class Test형식:
         """**환산하지 않는다 — 선언한다.** 우리가 mm 로 바꿔 내보내면 그 덱의
         다른 재료가 SI 인지 확인할 길이 없다."""
         radioss = export.render("openradioss", CARD).text
-        assert "/UNIT/1" in radioss and "kg" in radioss
+        assert "/BEGIN" in radioss and "kg" in radioss
         # Abaqus 는 단위 키워드가 없다. 그래서 주석으로 적는다.
         assert "Consistent units: kg, m, s, Pa" in export.render("abaqus", CARD).text
 
@@ -644,6 +644,28 @@ class TestOpenRadioss열물성:
             if line and not line.startswith(("#", "/")) and "E+" in line
         )
         assert len(row) == 80, f"{len(row)}칸: {row!r}"
+
+    @pytest.mark.parametrize(
+        "rows",
+        [
+            [
+                {"temperature": 223.0, "thermal_conductivity": 47.0},
+                {"temperature": 423.0, "thermal_conductivity": 43.0},
+            ],
+            [],
+        ],
+        ids=["표", "값_하나"],
+    )
+    def test_T0_은_초기_온도라_비운다(self, rows: list[dict[str, float]]) -> None:
+        """2026-12-18 기능 점검 F8 — **T0 은 초기 온도다**(기본 300 K). 전에는 전도도 표의
+        가장 낮은 온도를 적어, `/INITEMP` 없는 해석이 223 K 에서 시작했다."""
+        text = export.render("openradioss_thermal", heat_deck(values=BASE, rows=rows)).text
+        lines = text.splitlines()
+        # 값 줄 바로 위의 이름 줄 — `# RHOCP = …` 설명 주석과 헷갈리지 않게 T0 까지 본다.
+        at = next(i for i, line in enumerate(lines) if "T0" in line and "RHOCP" in line)
+        row = lines[at + 1]
+        assert len(row) == 80 and row[:20] == " " * 20, repr(row)
+        assert "300 K" in text
 
     def test_소성_덱과_따로다(self) -> None:
         """Radioss 는 열물성을 별도 블록으로 받는다 — Abaqus 처럼 `*MATERIAL`

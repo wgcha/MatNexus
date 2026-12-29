@@ -3,6 +3,12 @@ import { expect, test } from '@playwright/test'
 const EMAIL = process.env.MNX_ADMIN_EMAIL ?? 'admin'
 const PASSWORD = process.env.MNX_ADMIN_PASSWORD ?? '32167'
 
+// 이 줄기는 **기존 화면**을 밟는다. 새 브라우저의 첫 화면은 일반 모드(`/easy`)라
+// 고급으로 정해 놓고 시작한다(ADR 0097).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('mnx.mode', 'advanced'))
+})
+
 test('채널을 여러 개 붙여넣는다', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])

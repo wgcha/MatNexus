@@ -26,6 +26,12 @@ const RUN_ID = `E2EMT${Date.now().toString().slice(-8)}`
 
 test.describe.configure({ mode: 'serial' })
 
+// 이 줄기는 **기존 화면**을 밟는다. 새 브라우저의 첫 화면은 일반 모드(`/easy`)라
+// 고급으로 정해 놓고 시작한다(ADR 0097).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('mnx.mode', 'advanced'))
+})
+
 test('문헌 물성부터 혼합 덱까지', async ({ page, request }) => {
   // **카탈로그가 비어 있으면 건너뛰고 이유를 말한다** — smoke.spec 의 준비물
   // 규율 그대로다. 문헌 데이터는 이관 스크립트로만 들어오므로(ADR 0027) CI 의

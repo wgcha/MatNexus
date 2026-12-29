@@ -28,6 +28,30 @@ const MODULES = path.join(SRC, 'modules')
  * 것은 도메인상 자연스럽다 — 재료 모듈이 그 선택기를 제공하고 시험이 조립한다.
  */
 const ALLOWED: Record<string, { to: string; why: string }[]> = {
+  // **일반 모드는 조립만 한다**(ADR 0097). 재료를 찾아 카드를 받기까지를 한 줄로 이은 화면이라
+  // 네 모듈의 API 를 차례로 부른다. 제 자료(표)는 하나도 없다.
+  easy: [
+    {
+      to: 'materials',
+      why: '재료 검색 · 분류 목록은 재료 모듈의 API 다. 다시 만들면 고급의 재료 목록과 찾는 규칙이 갈린다.',
+    },
+    {
+      to: 'fitting',
+      why: '카드의 값 그림(`CardBlocks`) · 미리보기 · 형식 목록 · 상태 이름은 카드 모듈의 것이다. 같은 카드가 일반과 고급에서 다르게 보이면 안 된다.',
+    },
+    {
+      to: 'tests',
+      why: '카드의 소성 곡선을 같은 `CurveChart` 로 그린다. fitting · statistics 가 tests 를 부르는 것과 같은 까닭이다.',
+    },
+    {
+      to: 'commissions',
+      why: '「물성카드 요청」 은 측정 의뢰 한 건이다. 새 절차를 만들지 않으려고 의뢰 모듈의 API 와 상태 색을 그대로 쓴다.',
+    },
+    {
+      to: 'workspaces',
+      why: '요청을 받는 부서를 고른다 — 부서 목록은 부서 모듈의 API 다(commissions 와 같은 까닭).',
+    },
+  ],
   commissions: [
     {
       to: 'materials',

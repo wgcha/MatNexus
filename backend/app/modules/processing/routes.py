@@ -372,6 +372,8 @@ def _store(
     steps: list[dict[str, Any]],
     recipe: ProcessingRecipe | None,
     user: User,
+    *,
+    done: tuple[processing.PipelineResult, Curve] | None = None,
 ) -> ProcessingResult:
     """돌리고 저장한다. **한 건 저장과 배치가 같은 경로를 쓴다.**
 
@@ -383,8 +385,10 @@ def _store(
 
     **단계가 실패해도 나온 값이 있으면 저장한다**(2026-10-22) — 실패는 `failures` 로 함께
     남는다. 나온 값이 하나도 없으면 저장할 것이 없으므로 예전처럼 거절한다.
+
+    `done` 은 같은 단계로 방금 돌린 것(`default_run`) — 보고 나서 저장할 때 두 번 돌지 않게.
     """
-    result, curve = _run_pipeline(db, run, curve_key, steps)
+    result, curve = done or _run_pipeline(db, run, curve_key, steps)
     if result.failures and not result.scalars:
         raise AppError(
             "MNX-PROCESSING-0004",

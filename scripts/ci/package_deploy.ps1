@@ -193,6 +193,8 @@ Copy-Item -Force .\scripts\deploy\restore.ps1 .\deploy\restore.ps1
 # 재부팅해도 뜨게 — Windows 서비스 등록(NSSM 동봉). 폐쇄망이라 바이너리도 zip 에 넣는다.
 Copy-Item -Force .\scripts\deploy\service.ps1 .\deploy\service.ps1
 Copy-Item -Force .\scripts\deploy\watchdog.ps1 .\deploy\watchdog.ps1
+# 같은 서버에 신규 UI 를 따로 한 벌(docs/간이 운영.md).
+Copy-Item -Force .\scripts\deploy\pilot.ps1 .\deploy\pilot.ps1
 New-Item -ItemType Directory -Force -Path .\deploy\bin | Out-Null
 Copy-Item -Force .\scripts\deploy\bin\nssm.exe .\deploy\bin\nssm.exe
 Copy-Item -Force .\scripts\deploy\bin\README.md .\deploy\bin\README.md

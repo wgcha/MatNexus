@@ -36,6 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
+import { useMode } from '@/shared/layout/mode'
 import { ChangePasswordDialog } from '@/shared/layout/ChangePasswordDialog'
 import { NotificationBell } from '@/shared/layout/NotificationBell'
 import { useTheme } from '@/shared/theme/ThemeProvider'
@@ -52,13 +53,16 @@ export function Header({ onToggleSidebar }: HeaderProps) {
   const [changingPassword, setChangingPassword] = useState(false)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const easy = useMode().mode === 'easy'
 
   // **상단은 넘기기만 한다.** 결과를 여기서 그리면 화면마다 다른 자리에 뜨고,
   // 주소로 공유할 수도 없다(`/search?q=` 가 곧 그 검색이다).
   function submitSearch(event: FormEvent) {
     event.preventDefault()
     const wanted = query.trim()
-    navigate(wanted ? `/search?q=${encodeURIComponent(wanted)}` : '/search')
+    // 일반 모드의 검색은 카드 받기의 첫 단계다 — 전체 검색은 고급의 것이다.
+    const page = easy ? '/easy/cards' : '/search'
+    navigate(wanted ? `${page}?q=${encodeURIComponent(wanted)}` : page)
   }
 
   const memberships = user?.memberships ?? []
@@ -113,8 +117,8 @@ export function Header({ onToggleSidebar }: HeaderProps) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="전체 검색"
-          aria-label="전체 검색"
+          placeholder={easy ? '재료 · 제품 · 부품 검색' : '전체 검색'}
+          aria-label={easy ? '재료 · 제품 · 부품 검색' : '전체 검색'}
           className="h-8 w-44 pl-8 lg:w-64"
         />
       </form>
