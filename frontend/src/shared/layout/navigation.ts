@@ -133,6 +133,16 @@ export interface NavGroup {
   realm?: NavRealm
 }
 
+/** 하위 항목을 접었다 펴는 메뉴. **자기 화면이 없다** — 누르면 펴질 뿐이라 `to` 도 없다. */
+export interface NavFolder {
+  label: string
+  icon: LucideIcon
+  children: NavItem[]
+}
+
+/** 하위 메뉴까지 담는 그룹. 지금은 일반 모드만 쓴다. */
+export type NavMenu = Omit<NavGroup, 'items'> & { items: (NavItem | NavFolder)[] }
+
 export const NAV_GROUPS: NavGroup[] = [
   {
     // **제목이 없다.** 「부서」 라는 제목 아래 홈·시험·워크벤치가 있었는데, 셋 다
@@ -556,16 +566,24 @@ export const NAV_GROUPS: NavGroup[] = [
  * **일반 모드의 메뉴**(ADR 0097) — 재료를 찾아 카드를 받는 사람에게 필요한 것만.
  * 늘리기 전에 「이 사람이 매일 쓰는가」 를 묻는다. 나머지는 고급에 그대로 있다.
  */
-export const EASY_GROUPS: NavGroup[] = [
+export const EASY_GROUPS: NavMenu[] = [
   {
     items: [
       { label: '홈', icon: Home, to: '/easy', end: true },
       { label: '물성카드 받기', icon: Download, to: '/easy/cards' },
       { label: '내 요청', icon: ClipboardCheck, to: '/easy/requests' },
       { label: '내 바구니', icon: ShoppingBasket, to: '/easy/baskets' },
-      { label: 'HyperMesh 연결', icon: Plug, to: '/easy/hypermesh' },
-      { label: 'Ansys 연결', icon: Plug, to: '/easy/ansys' },
-      { label: 'Abaqus 연결', icon: Plug, to: '/easy/abaqus' },
+      {
+        // 프로그램마다 한 줄씩 서면 짧아야 할 메뉴의 절반이 플러그인이 된다. 한 번
+        // 설치하면 다시 올 일이 드문 화면이라 접어 둔다.
+        label: 'CAE 플러그인',
+        icon: Plug,
+        children: [
+          { label: 'HyperMesh', icon: Plug, to: '/easy/hypermesh' },
+          { label: 'Ansys', icon: Plug, to: '/easy/ansys' },
+          { label: 'Abaqus', icon: Plug, to: '/easy/abaqus' },
+        ],
+      },
       { label: '가이드', icon: BookOpen, to: '/guide' },
       { label: '공지 · VOC', icon: Megaphone, to: '/notices', counter: 'unreadNotices' },
     ],
