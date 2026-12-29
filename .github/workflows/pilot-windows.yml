@@ -193,6 +193,44 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1 -Action Uninstall
           if ($LASTEXITCODE -ne 0) { throw '제거 실패' }
 
+      # 여기까지 오면 C · D 두 벌의 폴더와 DB 둘이 남아 있다 — 드라이브를 옮긴 서버와 같은 모습이다.
+      - name: 남은 폴더 · DB 까지 완전히 지우기
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'root'
+          function Must($ok, $what) { if (-not $ok) { throw "실패: $what" }; Write-Host "확인: $what" }
+          function Pilots { @(Get-Item C:\Server\MNX-UI*, D:\Server\MNX-UI* -ErrorAction SilentlyContinue).Count }
+          function Dbs { (& "$env:PGBIN\psql.exe" -h localhost -U postgres -d postgres -tAc "select datname from pg_database where datname like 'matnexus%' order by 1") -join ',' }
+          function Prod {
+            $s = Get-CimInstance Win32_Service -Filter "Name='MatNexus' or Name='MatNexusWorker' or Name='MatNexusMcp'" | ForEach-Object { "$($_.Name)|$($_.State)|$($_.ProcessId)" }
+            $files = (Get-ChildItem $env:PROD, "${env:PROD}_data\filestore" -Recurse -File | Where-Object FullName -notmatch '__pycache__').Count
+            "$($s -join ',') $files $((Get-FileHash "$env:PROD\backend\.env").Hash)"
+          }
+          # 서비스가 떠 있는 채로도 지워져야 한다 — 서버의 간이판은 지금 돌고 있다.
+          'D' | & powershell -NoProfile -ExecutionPolicy Bypass -File bundle\pilot.ps1
+          if ($LASTEXITCODE -ne 0) { throw '다시 설치 실패' }
+          & "$env:PGBIN\psql.exe" -h localhost -U postgres -d postgres -c 'create database matnexus_pilot_notes' | Out-Null
+          $prod = Prod; $folders = Pilots; $dbs = Dbs
+          Write-Host "$prod`n$folders`n$dbs"
+
+          $list = & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\remove_pilot.ps1
+          $list | Out-Host
+          Must ($LASTEXITCODE -eq 0 -and (Pilots) -eq $folders -and (Dbs) -eq $dbs) '목록만 보면 아무것도 안 바뀐다'
+          'no' | & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\remove_pilot.ps1 -Delete | Out-Host
+          Must ($LASTEXITCODE -eq 1 -and (Pilots) -eq $folders -and (Dbs) -eq $dbs) 'DELETE 를 안 적으면 아무것도 안 바뀐다'
+          $said = 'DELETE' | & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\remove_pilot.ps1 -Delete
+          $code = $LASTEXITCODE
+          $said | Out-Host
+          Must ($code -eq 0 -and (Pilots) -eq 0) '폴더가 다 지워졌다'
+          Must ((Dbs) -eq 'matnexus,matnexus_pilot_notes') '간이판 DB 만 지워졌다'
+          Must (-not (Get-Service MatNexusPilot* -ErrorAction SilentlyContinue)) '서비스가 없다'
+          Must (-not (Get-NetFirewallRule -DisplayName 'MatNexus Pilot *' -ErrorAction SilentlyContinue)) '방화벽 규칙이 없다'
+          Must (-not ("$list $said" -match '[^\x00-\x7F]')) '화면에 한글이 안 나간다'
+          Must ((Prod) -eq $prod) '운영판은 프로세스 · 파일 · 설정이 그대로다'
+          Invoke-RestMethod http://127.0.0.1:8010/api/health | Out-Host
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\remove_pilot.ps1 | Out-Host
+          Must ($LASTEXITCODE -eq 0) '다시 불러도 괜찮다'
+
       - name: 로그
         if: failure()
         run: |
