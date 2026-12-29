@@ -1,4 +1,4 @@
-# 정식 갱신 — **원본 v1.355.0 이 도는 서버를 이 브랜치로 올려도 자료 · 설정 · 서비스가 그대로인가.**
+# 정식 갱신 — **원본이 도는 서버를 이 브랜치로 올려도 자료 · 설정 · 서비스가 그대로인가.**
 #
 # 간이 운영(pilot-windows)은 옆에 따로 까는 것만 본다. 8010 의 운영판 자체를 신규 UI 로 올리는 길은
 # `deploy.ps1` 이고, 되돌리는 길은 `rollback.ps1` 이다. 둘 다 여기서 진짜로 해 본다.
@@ -18,16 +18,23 @@ permissions:
 
 jobs:
   upgrade:
-    name: 원본을 신규 UI 로 갱신 · 되돌리기
+    name: 원본 ${{ matrix.version }} 을 신규 UI 로 갱신 · 되돌리기
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 사용자 서버의 운영판(2026-12-29 확인) — 마이그레이션 둘이 더 돈다.
+          - { version: v1.344.0, base: 4fa1304 }
+          # 포크가 갈라진 자리 — 새 마이그레이션이 없다.
+          - { version: v1.355.0, base: 19e964d }
     defaults:
       run:
         shell: pwsh
     env:
       PROD: C:\Server\MatNexus
       TOOLS: C:\Server\tools\MatNexus
-      # 원본 v1.355.0(포크 main 의 릴리스 커밋).
-      BASE: 19e964d
+      BASE: ${{ matrix.base }}
       ADMIN_PASSWORD: upgrade-ci-only-1
     steps:
       - uses: actions/checkout@v5
@@ -91,7 +98,6 @@ jobs:
           # 갱신해도 그대로여야 하는 것 — .env(비밀키 · 외부 연결) · 스키마 · 자료 · 첨부 · 서비스가 가리키는 곳.
           function Kept {
             $state = @((Get-FileHash "$env:PROD\backend\.env").Hash)
-            $state += Sql 'select version_num from alembic_version'
             $state += Sql 'select count(*) from users'
             $state += Sql 'select count(*) from ci_mark'
             $state += Get-Content "${env:PROD}_data\filestore\ci\sample.txt"
@@ -103,6 +109,7 @@ jobs:
             $state += (Get-ScheduledTask 'MatNexus-Watchdog').Actions[0].Arguments
             $state -join "`n"
           }
+          function Schema { Sql 'select version_num from alembic_version' }
           function Wait-Up {
             foreach ($i in 1..40) {
               try { Invoke-RestMethod http://127.0.0.1:8010/api/health | Out-Host; return } catch { Start-Sleep 3 }
@@ -114,7 +121,8 @@ jobs:
           $body = @{ email = 'admin@matnexus.local'; password = $env:ADMIN_PASSWORD } | ConvertTo-Json
           $script:token = (Invoke-RestMethod http://127.0.0.1:8010/api/auth/login -Method Post -Body $body -ContentType 'application/json').access_token
           $before = Kept
-          Write-Host $before
+          $schema = Schema
+          Write-Host "$before`n$schema"
           Must ((Code '/api/fitting/purposes') -eq 404) '원본에는 신규 UI 의 API 가 없다'
 
           Must ((Run backup.ps1 -AppPath $env:PROD -BackupRoot C:\backup) -eq 0) '백업'
@@ -125,20 +133,31 @@ jobs:
           $zip = "$PWD\deploy\deploy_package.zip"
           Must ((Run deploy.ps1 -AppPath $env:PROD -ZipPath $zip -PythonExe $python) -eq 0) '갱신'
           Wait-Up
-          Must ((Kept) -eq $before) '갱신해도 설정 · 스키마 · 자료 · 첨부 · 서비스 셋 · 감시가 그대로다'
+          Must ((Kept) -eq $before) '갱신해도 설정 · 자료 · 첨부 · 서비스 셋 · 감시가 그대로다'
           Must ((Code '/api/auth/me') -eq 200) '갱신 전에 로그인한 사람이 그대로 쓴다'
           Must ((Code '/api/fitting/purposes') -eq 200) '신규 UI 의 API 가 답한다'
           Must ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8010/easy).Content -match '<div id="root"') '신규 화면이 열린다'
 
-          Must ((Run rollback.ps1 -AppPath $env:PROD) -eq 0) '되돌리기'
+          Must ((Run rollback.ps1 -AppPath $env:PROD) -eq 0) '프로그램만 되돌리기'
           Wait-Up
           Must ((Code '/api/fitting/purposes') -eq 404) '원본으로 돌아왔다'
-          Must ((Code '/api/auth/me') -eq 200) '되돌린 원본이 DB 를 읽는다'
+          Must ((Code '/api/auth/me') -eq 200) '되돌린 원본이 새 스키마의 DB 를 읽는다'
+          Must ((Code '/api/materials') -eq 200 -and (Code '/api/test-runs') -eq 200) '되돌린 원본의 목록이 열린다'
           Must ((Kept) -eq $before) '되돌려도 자료가 그대로다'
 
           Must ((Run deploy.ps1 -AppPath $env:PROD -ZipPath $zip -PythonExe $python) -eq 0) '다시 갱신'
           Wait-Up
           Must ((Code '/api/fitting/purposes') -eq 200 -and (Kept) -eq $before) '다시 갱신해도 그대로다'
+
+          # DB 까지 백업 시점으로. 서비스를 먼저 멈춘다 — 떠 있으면 비우는 동안 다시 붙는다.
+          Sql 'insert into ci_mark values (2)' | Out-Null
+          Must ((Run service.ps1 -AppPath $env:PROD -Action Stop) -eq 0) '서비스 멈춤'
+          Must ((Run rollback.ps1 -AppPath $env:PROD) -eq 0) '프로그램 되돌리기'
+          Must ((Run restore.ps1 -BackupRoot C:\backup -DbName matnexus -AppPath $env:PROD -Force) -eq 0) 'DB 복구'
+          Must ((Run service.ps1 -AppPath $env:PROD -Action Start) -eq 0) '서비스 시작'
+          Wait-Up
+          Must ((Schema) -eq $schema -and (Kept) -eq $before) '스키마와 자료가 백업 시점으로 돌아왔다'
+          Must ((Code '/api/auth/me') -eq 200 -and (Code '/api/fitting/purposes') -eq 404) '원본이 그 DB 로 돈다'
           exit 0
 
       - name: 로그
