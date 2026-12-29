@@ -195,7 +195,6 @@ Copy-Item -Force .\scripts\deploy\service.ps1 .\deploy\service.ps1
 Copy-Item -Force .\scripts\deploy\watchdog.ps1 .\deploy\watchdog.ps1
 # 같은 서버에 신규 UI 를 따로 한 벌(docs/간이 운영.md).
 Copy-Item -Force .\scripts\deploy\pilot.ps1 .\deploy\pilot.ps1
-Copy-Item -Force .\scripts\deploy\remove_pilot.ps1 .\deploy\remove_pilot.ps1
 New-Item -ItemType Directory -Force -Path .\deploy\bin | Out-Null
 Copy-Item -Force .\scripts\deploy\bin\nssm.exe .\deploy\bin\nssm.exe
 Copy-Item -Force .\scripts\deploy\bin\README.md .\deploy\bin\README.md
