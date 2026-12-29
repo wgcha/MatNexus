@@ -51,8 +51,13 @@ jobs:
       # **지침과 소유는 선의에 기댄다.** 에이전트는 규칙을 읽고도 「스코프 안에서
       # 바로잡는다」 를 넓게 해석할 수 있고, 사람도 급하면 남의 파일을 고친다 —
       # 그때 막는 것은 여기뿐이다(docs/협업.md).
+      #
+      # 걸려도 시험까지는 돌린다 — 판정은 맨 끝 「경계 검사 결과」 가 한다. 원본을 합치면 확장과 중심이
+      # 함께 오는데, 여기서 바로 멈추면 합친 코드의 시험 결과를 볼 길이 없었다(2026-12-29).
       - name: 경계 검사 (확장 ↔ 중심)
+        id: boundary
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         run: python scripts/check_boundary.py origin/${{ github.base_ref }}
 
       - uses: actions/setup-python@v6
@@ -94,6 +99,12 @@ jobs:
       - name: 테스트 (pytest)
         working-directory: backend
         run: python -m pytest
+
+      - name: 경계 검사 결과
+        if: always() && steps.boundary.outcome == 'failure'
+        run: |
+          echo "::error::확장과 중심이 한 PR 에 섞였습니다 - 위 「경계 검사」 단계의 목록을 보세요."
+          exit 1
 
   frontend:
     name: 프론트 (빌드 · vitest · oxlint)
