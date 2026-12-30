@@ -87,10 +87,10 @@ export function PluginSetup({
             {steps}
             <li>
               {tokenHint} 이 PC 의 다른 프로그램에 넣어 둔 토큰이 있으면 묻지 않습니다. 없으면{' '}
-              <Link to="/easy/plugin-token" className="text-primary hover:underline">
+              <Link to="/easy/plugin-token" className="underline underline-offset-4">
                 토큰 발급
               </Link>{' '}
-              에서 받아 넣습니다.
+              화면에서 받아 넣습니다.
             </li>
           </ol>
         </CardContent>
