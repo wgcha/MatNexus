@@ -132,8 +132,10 @@ def list_standard_conditions() -> list[StandardConditionOut]:
 runs_router = APIRouter(prefix="/test-runs", tags=["tests"])
 maintenance_router = APIRouter(prefix="/maintenance", tags=["tests"])
 
-#: 차트가 한 번에 받는 점의 상한. 이보다 많이 보내 봐야 화면 픽셀에 겹친다.
-MAX_CURVE_POINTS = 5000
+#: 한 번에 내주는 점의 상한. 화면은 기본값(1200)이면 넉넉하고, 이만큼은 곡선으로 계산하는
+#: 바깥 프로그램(pkg_matfit)이 쓴다 — 5000 이던 때 점이 많은 충격 시험이 줄어든 채 넘어가
+#: 필터와 충격량이 달라질 수 있었다(2026-12-30). 시험의 점이 이 안이면 솎지 않고 그대로 준다.
+MAX_CURVE_POINTS = 200_000
 DEFAULT_CURVE_POINTS = 1200
 
 
