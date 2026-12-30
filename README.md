@@ -99,7 +99,7 @@ type LoginResponse = components['schemas']['LoginResponse']
 절차는 [배포.md](배포.md) — **초기 배포(Day 0)와 업데이트 배포가 다르다.**
 판단 근거는 [ADR 0003](docs/adr/0003-윈도우-배포-방식.md).
 
-릴리스 자산 `deploy_package.zip` 하나에 코드·SPA·wheel 번들·배포 스크립트가 모두
+릴리스 자산 `deploy_package_v<버전>.zip` 하나에 코드·SPA·wheel 번들·배포 스크립트가 모두
 들어 있다. 폐쇄망이면 이 파일만 반입하면 된다.
 
 ```powershell

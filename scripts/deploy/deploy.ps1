@@ -14,7 +14,7 @@
 사용:
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus'
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -Tag v0.2.0
-  .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath 'C:\tmp\deploy_package.zip'
+  .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath 'C:\tmp\deploy_package_v0.2.0.zip'
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -SkipMigrations
 #>
 
@@ -336,7 +336,9 @@ if (-not $ZipPath) {
     New-Item -ItemType Directory -Force -Path $tempZipDir | Out-Null
     $ghArgs = @('release', 'download')
     if ($Tag) { $ghArgs += $Tag }
-    $ghArgs += @('--repo', $Repo, '--pattern', 'deploy_package.zip', '--dir', $tempZipDir)
+    # 자산 이름에 버전이 들어간다(deploy_package_v1.360.0.zip). v1.359.0 까지는 버전 없는
+    # 이름이라 -Tag 로 옛 버전을 받을 때도 맞게 둘 다 잡는다.
+    $ghArgs += @('--repo', $Repo, '--pattern', 'deploy_package*.zip', '--dir', $tempZipDir)
     Write-Log '릴리스 자산 다운로드'
     & gh @ghArgs
     if ($LASTEXITCODE -ne 0) {
@@ -353,13 +355,18 @@ gh release download 실패 (exit $LASTEXITCODE). 위에 찍힌 gh 오류가 이�
     옮기고 -ZipPath 로 지정하세요. 그쪽이 원래 의도한 길입니다:
 
       gh release download $(if ($Tag) { $Tag } else { '<태그>' }) --repo $Repo ``
-        --pattern deploy_package.zip --dir .
-      .\deploy.ps1 -AppPath '$AppPath' -ZipPath '<옮긴 경로>\deploy_package.zip'
+        --pattern 'deploy_package*.zip' --dir .
+      .\deploy.ps1 -AppPath '$AppPath' -ZipPath '<옮긴 경로>\<받은 파일 이름>'
 
 이 서버는 아무것도 바뀌지 않았습니다.
 "@
     }
-    $ZipPath = Join-Path $tempZipDir 'deploy_package.zip'
+    $downloaded = @(Get-ChildItem -Path $tempZipDir -Filter 'deploy_package*.zip')
+    if ($downloaded.Count -ne 1) {
+        throw "릴리스에서 배포 패키지 하나를 받아야 하는데 $($downloaded.Count) 개입니다. -ZipPath 로 지정하세요. 이 서버는 아무것도 바뀌지 않았습니다."
+    }
+    $ZipPath = $downloaded[0].FullName
+    Write-Log "받은 패키지: $($downloaded[0].Name)"
 }
 if (-not (Test-Path $ZipPath)) { throw "zip 을 찾을 수 없습니다: $ZipPath" }
 

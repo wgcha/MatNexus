@@ -77,15 +77,24 @@ jobs:
         run: pwsh -File .\scripts\ci\package_deploy.ps1 -Tag '${{ inputs.tag || github.ref_name }}'
 
       # 패키징이 실패한 채 빈 릴리스가 남지 않도록 발행 전에 자산을 확인한다.
-      - name: 산출물 확인
+      # **받은 파일 이름만 보고 몇 버전인지 알게 한다**(2026-12-30). 릴리스마다 이름이 같아
+      # 서버로 옮긴 뒤에 어느 것인지 갈리지 않았다. 이름은 여기서만 붙인다 — 옛 태그를 다시
+      # 패키징해도(그 태그의 package_deploy.ps1 이 돈다) 같은 규칙이 된다.
+      - name: 산출물 확인 · 이름에 버전 넣기
+        id: package
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           if (-not (Test-Path './deploy/deploy_package.zip')) {
             Write-Error 'deploy/deploy_package.zip 이 없습니다'
             exit 1
           }
-          $mb = [math]::Round((Get-Item './deploy/deploy_package.zip').Length / 1MB, 1)
-          Write-Host "패키지 확인: ${mb}MB"
+          $name = "deploy_package_${env:TAG}.zip"
+          Rename-Item './deploy/deploy_package.zip' $name -ErrorAction Stop
+          $mb = [math]::Round((Get-Item "./deploy/$name").Length / 1MB, 1)
+          Write-Host "패키지 확인: $name ${mb}MB"
+          "name=$name" >> $env:GITHUB_OUTPUT
 
       - name: 릴리스 발행
         uses: softprops/action-gh-release@v2
@@ -95,9 +104,9 @@ jobs:
           body: |
             Windows 배포 패키지.
 
-            설치(신규):  .\install.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath .\deploy_package.zip -DbPassword '...'
-            갱신:        .\deploy.ps1  -AppPath 'C:\Server\MatNexus' -ZipPath .\deploy_package.zip
+            설치(신규):  .\install.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath .\${{ steps.package.outputs.name }} -DbPassword '...'
+            갱신:        .\deploy.ps1  -AppPath 'C:\Server\MatNexus' -ZipPath .\${{ steps.package.outputs.name }}
             롤백:        .\rollback.ps1 -AppPath 'C:\Server\MatNexus'
           draft: false
           prerelease: false
-          files: ./deploy/deploy_package.zip
+          files: ./deploy/${{ steps.package.outputs.name }}
