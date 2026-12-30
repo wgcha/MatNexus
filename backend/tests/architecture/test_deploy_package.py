@@ -37,7 +37,7 @@ def test_배포_스크립트가_전부_패키지에_들어간다() -> None:
     )
     missing = [
         script.name
-        for script in sorted(DEPLOY_SCRIPTS.glob("*.ps1"))
+        for script in sorted([*DEPLOY_SCRIPTS.glob("*.ps1"), *DEPLOY_SCRIPTS.glob("*.bat")])
         if script.name not in copied
     ]
     assert not missing, (
@@ -259,6 +259,25 @@ def test_간이_운영_스크립트는_화면에_영어만_낸다() -> None:
     code = text.split("#>", 1)[1].splitlines()
     shown = [line for line in code if not line.strip().startswith("#") and not line.isascii()]
     assert not shown, shown
+
+
+def test_더블클릭_갱신은_콘솔에_영어만_내고_목록을_맨_끝에_만든다() -> None:
+    """한글 안내는 대화 상자에만 쓴다. 배치 파일은 코드 페이지를 타므로 통째로 ASCII 다.
+
+    파일 목록 뒤에 무엇을 더 담으면 `-PackagePath` 배포에서 그 파일만 조용히 빠진다.
+    """
+    assert (DEPLOY_SCRIPTS / "0_UPDATE_MatNexus.bat").read_bytes().isascii()
+    text = (DEPLOY_SCRIPTS / "run_update.ps1").read_text(encoding="utf-8-sig")
+    shown = [
+        line
+        for line in text.splitlines()
+        if line.strip().startswith("Write-Host") and not line.isascii()
+    ]
+    assert not shown, shown
+
+    packager = PACKAGER.read_text(encoding="utf-8-sig")
+    after = packager[packager.index("-Path .\\deploy\\PACKAGE_FILES.txt") :]
+    assert "Copy-Item" not in after and "Set-Content" not in after
 
 
 def test_릴리스_파일_이름의_버전을_받는_쪽도_안다() -> None:

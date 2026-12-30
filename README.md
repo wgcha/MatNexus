@@ -109,7 +109,8 @@ cd C:\Server\tools\MatNexus
 .\precheck.ps1 -AppPath 'C:\Server\MatNexus' -DatabaseUrl '...'
 .\install.ps1  -AppPath 'C:\Server\MatNexus' -DbPassword '...'
 
-# 갱신할 때 — 앱을 먼저 중지하고, 백업부터
+# 갱신할 때 — 서비스로 도는 서버는 압축을 풀고 0_UPDATE_MatNexus.bat 더블클릭(배포.md 2-0).
+# 명령으로 하려면 — 앱을 먼저 중지하고, 백업부터
 .\backup.ps1   -AppPath 'C:\Server\MatNexus' -BackupRoot 'D:\MatNexus-backup'
 .\deploy.ps1   -AppPath 'C:\Server\MatNexus'
 .\rollback.ps1 -AppPath 'C:\Server\MatNexus'

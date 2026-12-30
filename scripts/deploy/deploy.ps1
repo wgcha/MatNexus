@@ -15,7 +15,10 @@
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus'
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -Tag v0.2.0
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath 'C:\tmp\deploy_package_v0.2.0.zip'
+  .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -PackagePath 'C:\tmp\풀어둔폴더'
   .\deploy.ps1 -AppPath 'C:\Server\MatNexus' -SkipMigrations
+
+더블클릭으로 갱신하는 0_UPDATE_MatNexus.bat(run_update.ps1)이 -PackagePath 로 이것을 부른다.
 #>
 
 param(
@@ -23,6 +26,8 @@ param(
     [string]$Repo = 'wgcha/matnexus',
     [string]$Tag,
     [string]$ZipPath,
+    # 이미 풀어 둔 패키지 폴더. zip 이 따로 없어도 된다.
+    [string]$PackagePath,
     [string]$PythonExe,
     [switch]$SkipMigrations
 )
@@ -54,6 +59,7 @@ PowerShell 매개변수는 대시가 하나입니다:  -$name '<값>'
 
 Assert-NotFlag $AppPath 'AppPath'
 Assert-NotFlag $ZipPath 'ZipPath'
+Assert-NotFlag $PackagePath 'PackagePath'
 Assert-NotFlag $Tag 'Tag'
 Assert-NotFlag $PythonExe 'PythonExe'
 
@@ -107,6 +113,7 @@ function Resolve-LongPath([string]$path) {
 
 $AppPath = Resolve-LongPath $AppPath
 if ($ZipPath) { $ZipPath = Resolve-LongPath $ZipPath }
+if ($PackagePath) { $PackagePath = (Resolve-LongPath $PackagePath).TrimEnd('\') }
 if ($AppPath -like '*~*') {
     Write-Warning "경로에 단축형이 남아 있습니다: $AppPath — 긴 경로로 다시 지정하는 것이 안전합니다."
 }
@@ -114,6 +121,41 @@ if ($AppPath -like '*~*') {
 $prevPath = $AppPath + '_prev'
 $stagingPath = $AppPath + '_staging'
 $isFirstRun = -not (Test-Path $AppPath)
+
+# **풀어 둔 폴더는 서비스를 멈추기 전에 온전한지 본다**(2026-12-30). zip 은 깨지면 펼치다 멈추지만,
+# 탐색기로 푼 폴더는 긴 경로를 건너뛰었거나 덜 풀렸어도 겉으로 티가 안 난다. 패키지가 들고 온
+# 목록(PACKAGE_FILES.txt)과 대조하고, 목록에 있는 것만 가져간다 — 다른 파일이 섞인 폴더에
+# 풀었어도 그것은 운영에 안 들어간다.
+$packageFiles = @()
+if ($PackagePath) {
+    if ($ZipPath) { throw '-ZipPath 와 -PackagePath 는 하나만 쓰세요. 이 서버는 아무것도 바뀌지 않았습니다.' }
+    foreach ($busy in @($AppPath, $prevPath, $stagingPath)) {
+        if (($PackagePath + '\').StartsWith($busy + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "패키지를 $busy 안에 풀었습니다 — 배포가 옮기거나 지우는 폴더입니다. 다른 곳에 풀고 다시 실행하세요. 이 서버는 아무것도 바뀌지 않았습니다."
+        }
+    }
+    $manifest = Join-Path $PackagePath 'PACKAGE_FILES.txt'
+    if (-not (Test-Path -LiteralPath $manifest)) {
+        throw "$manifest 가 없습니다 — 압축을 끝까지 푼 폴더가 아닙니다. 이 서버는 아무것도 바뀌지 않았습니다."
+    }
+    $damaged = @()
+    foreach ($line in Get-Content -LiteralPath $manifest -Encoding UTF8) {
+        if (-not $line) { continue }
+        $size, $relative = $line -split "`t", 2
+        $file = New-Object System.IO.FileInfo (Join-Path $PackagePath $relative)
+        if (-not $file.Exists -or $file.Length -ne [long]$size) { $damaged += $relative }
+        $packageFiles += $relative
+    }
+    if ($packageFiles.Count -eq 0) { throw "$manifest 가 비어 있습니다. 이 서버는 아무것도 바뀌지 않았습니다." }
+    if ($damaged.Count -gt 0) {
+        throw (
+            "압축이 덜 풀렸습니다 — 없거나 크기가 다른 파일이 $($damaged.Count) 개입니다. 이 서버는 아무것도 바뀌지 않았습니다.`n" +
+            (($damaged | Select-Object -First 5 | ForEach-Object { "  · $_" }) -join "`n") +
+            "`n  · C:\Temp 처럼 짧은 경로에 새 폴더를 만들어 다시 푸세요."
+        )
+    }
+    Write-Log "패키지 확인: 파일 $($packageFiles.Count) 개"
+}
 
 # **「첫 배포」 가 진짜 첫 배포가 아닐 수 있다**(실측 2026-09-21). 교체는 Move 가
 # 두 번인데(운영→_prev, _staging→운영) 둘째가 액세스 거부로 막히면 운영 폴더가 **없는**
@@ -324,7 +366,7 @@ $detail
 # 앱 폴더 옆에 펼친다 — 그 경로는 배포를 실행하는 사람이 정했고 쓰기 권한도 이미
 # 확인된 자리다.
 $tempZipDir = $null
-if (-not $ZipPath) {
+if (-not $ZipPath -and -not $PackagePath) {
     if (-not $Repo) {
         throw '-ZipPath 또는 -Repo 중 하나가 필요합니다. 폐쇄망이라면 zip 을 반입하고 -ZipPath 를 쓰세요.'
     }
@@ -368,12 +410,24 @@ gh release download 실패 (exit $LASTEXITCODE). 위에 찍힌 gh 오류가 이�
     $ZipPath = $downloaded[0].FullName
     Write-Log "받은 패키지: $($downloaded[0].Name)"
 }
-if (-not (Test-Path $ZipPath)) { throw "zip 을 찾을 수 없습니다: $ZipPath" }
+if (-not $PackagePath -and -not (Test-Path $ZipPath)) { throw "zip 을 찾을 수 없습니다: $ZipPath" }
 
 # --- staging 에 펼치고 검사한다. 여기까지는 운영 폴더를 건드리지 않는다 ---------
 if (Test-Path $stagingPath) { Remove-Item -Recurse -Force $stagingPath }
-Write-Log "펼치기: $stagingPath"
-Expand-Archive -Path $ZipPath -DestinationPath $stagingPath -Force
+if ($PackagePath) {
+    Write-Log "복사: $PackagePath → $stagingPath"
+    foreach ($relative in $packageFiles) {
+        $target = Join-Path $stagingPath $relative
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($target))
+        [System.IO.File]::Copy((Join-Path $PackagePath $relative), $target, $true)
+    }
+    # 탐색기로 풀면 「인터넷에서 받은 파일」 표시가 파일마다 붙고 복사에도 따라온다. 그대로 두면
+    # 나중에 그 .ps1 을 실행할 때 막힌다(Expand-Archive 로 푼 것에는 없다).
+    Get-ChildItem -LiteralPath $stagingPath -Recurse -File -Force | Unblock-File
+} else {
+    Write-Log "펼치기: $stagingPath"
+    Expand-Archive -Path $ZipPath -DestinationPath $stagingPath -Force
+}
 if ($tempZipDir) { Remove-Item -Recurse -Force $tempZipDir }
 
 function Abort-Staging([string]$message) {

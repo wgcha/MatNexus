@@ -13,6 +13,8 @@
     deploy.ps1 / rollback.ps1 / venv_sync.ps1 / install.ps1 / precheck.ps1 /
     setup_ollama.ps1 / build_pgvector.ps1 / install_pgvector.ps1 /
     backup.ps1 / restore.ps1 / service.ps1 / watchdog.ps1
+    0_UPDATE_MatNexus.bat / run_update.ps1   압축을 풀고 더블클릭하는 갱신
+    PACKAGE_FILES.txt    파일 목록과 크기 — 덜 풀린 폴더를 가려낸다
     배포.md              초기 배포·업데이트 배포 절차
     BUILD_INFO.txt       wheel 을 만든 파이썬 마이너 버전
 
@@ -193,6 +195,9 @@ Copy-Item -Force .\scripts\deploy\restore.ps1 .\deploy\restore.ps1
 # 재부팅해도 뜨게 — Windows 서비스 등록(NSSM 동봉). 폐쇄망이라 바이너리도 zip 에 넣는다.
 Copy-Item -Force .\scripts\deploy\service.ps1 .\deploy\service.ps1
 Copy-Item -Force .\scripts\deploy\watchdog.ps1 .\deploy\watchdog.ps1
+# 압축을 풀고 더블클릭으로 갱신한다.
+Copy-Item -Force .\scripts\deploy\0_UPDATE_MatNexus.bat .\deploy\0_UPDATE_MatNexus.bat
+Copy-Item -Force .\scripts\deploy\run_update.ps1 .\deploy\run_update.ps1
 # 같은 서버에 신규 UI 를 따로 한 벌(docs/간이 운영.md).
 Copy-Item -Force .\scripts\deploy\pilot.ps1 .\deploy\pilot.ps1
 New-Item -ItemType Directory -Force -Path .\deploy\bin | Out-Null
@@ -229,10 +234,18 @@ Set-Content -Encoding utf8 -Path .\deploy\BUILD_INFO.txt -Value @(
     "version=$Tag"
 )
 
+# --- 파일 목록 ----------------------------------------------------------------
+# 풀어 둔 폴더로 바로 배포할 때(deploy.ps1 -PackagePath) 덜 풀린 것을 가려낸다. **맨 끝에 만든다** —
+# 이 뒤에 파일을 더하면 목록에 없어 서버에 안 간다.
+$deployDir = (Resolve-Path .\deploy).Path
+$listed = Get-ChildItem -LiteralPath $deployDir -Recurse -File -Force |
+    ForEach-Object { "$($_.Length)`t$($_.FullName.Substring($deployDir.Length + 1))" }
+Set-Content -Encoding utf8 -Path .\deploy\PACKAGE_FILES.txt -Value $listed
+Write-Host "파일 목록: $(@($listed).Count) 개"
+
 # --- zip ---------------------------------------------------------------------
 Write-Host 'zip 생성'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$deployDir = (Resolve-Path .\deploy).Path
 $zipPath = Join-Path $deployDir 'deploy_package.zip'
 # 압축 대상 폴더 안에 직접 만들면 아카이브가 자기 자신을 담으려다 실패한다.
 $stagingZip = Join-Path ([System.IO.Path]::GetDirectoryName($deployDir)) 'deploy_package.zip'
