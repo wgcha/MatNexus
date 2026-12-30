@@ -715,7 +715,6 @@ def _context(db: Session, runs: list[TestRun]) -> dict[str, dict[uuid.UUID, Any]
     # **`raw` 만 보면 안 된다.** 표가 여럿인 파일은 표 이름이 키가 되고 `raw` 가
     # 아예 없다 — 그때 목록의 행수·채널이 비어 보였다.
     by_run = services.curves_of(db, [r.id for r in runs])
-    curve_rows = [items[0] for items in by_run.values() if items]
     # **처리 진행이 목록에서 보여야 한다.** 시편 20개짜리 배치에서 무엇이 아직
     # 처리 안 됐는지를 하나씩 열어 봐야 아는 것은 일이 아니다. 시험마다 세는
     # 대신 한 번에 집계한다(CLAUDE.md: N+1 은 명시적 join 으로 막는다).
@@ -745,7 +744,7 @@ def _context(db: Session, runs: list[TestRun]) -> dict[str, dict[uuid.UUID, Any]
         "samples": samples,
         "materials": materials,
         "types": types,
-        "curves": {c.test_run_id: c for c in curve_rows},
+        "curves": by_run,
         "results": counts,
         "master_curves": curves_made,
         "users": people,
@@ -774,7 +773,8 @@ def _run_out(
     material = ctx["materials"].get(sample.material_id) if sample else None
     test_type = ctx["types"].get(run.test_type_id)
     person = ctx["users"].get(run.registered_by_id) if run.registered_by_id else None
-    curve = ctx["curves"].get(run.id)
+    curves = ctx["curves"].get(run.id, [])
+    curve = curves[0] if curves else None
     # **`or ""` 다.** 기본값만으로는 그 키가 JSON `null` 일 때 `None.split` 로
     # 500 이 난다 — 지금 쓰는 쪽은 늘 문자열을 넣지만, 그것은 넣는 쪽의 사정이다.
     warnings = run.source_metadata.get("_warnings") or ""
@@ -827,6 +827,16 @@ def _run_out(
         ),
         row_count=curve.row_count if curve else None,
         channels=list(curve.channels) if curve else [],
+        curves=[
+            CurveOut(
+                key=one.key,
+                label=one.label,
+                kind=one.kind,
+                row_count=one.row_count,
+                channels=list(one.channels),
+            )
+            for one in curves
+        ],
         warnings=[w for w in warnings.split(" / ") if w],
         result_count=int(ctx["results"].get(run.id, 0)),
         master_curve_count=int(ctx["master_curves"].get(run.id, 0)),
@@ -1821,16 +1831,6 @@ def get_run(
         )
         if run.parse_profile_id
         else None,
-        curves=[
-            CurveOut(
-                key=curve.key,
-                label=curve.label,
-                kind=curve.kind,
-                row_count=curve.row_count,
-                channels=list(curve.channels),
-            )
-            for curve in services.curves_of(db, [run.id]).get(run.id, [])
-        ],
     )
 
 

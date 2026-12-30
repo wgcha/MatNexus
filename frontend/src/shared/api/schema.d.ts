@@ -24833,7 +24833,10 @@ export interface components {
              * @default 실측
              */
             curve_origin_label: string;
-            /** Curves */
+            /**
+             * Curves
+             * @default []
+             */
             curves: components["schemas"]["CurveOut"][];
             /** Division */
             division?: string | null;
@@ -24960,6 +24963,11 @@ export interface components {
              * @default 실측
              */
             curve_origin_label: string;
+            /**
+             * Curves
+             * @default []
+             */
+            curves: components["schemas"]["CurveOut"][];
             /** Division */
             division?: string | null;
             /** Held At */

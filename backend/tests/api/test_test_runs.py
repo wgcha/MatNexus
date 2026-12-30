@@ -800,6 +800,54 @@ class TestCurve:
         assert body["returned"] == len(body["points"]) <= 10
         assert len({tuple(p) for p in body["points"]}) == len(body["points"])
 
+    def test_목록이_모든_곡선의_채널을_알려_준다(
+        self,
+        client: TestClient,
+        db: Session,
+        admin_headers: dict[str, str],
+        tensile: None,
+        specimen: dict[str, Any],
+    ) -> None:
+        """하중-변위가 둘째 곡선에만 있어도 목록만 보고 고를 수 있어야 한다(pkg_matfit)."""
+        created = _upload(client, admin_headers, specimen["id"]).json()
+        assert created["curves"] == []  # 아직 안 읽었다
+        run_id = uuid.UUID(created["id"])
+        services.parse_run(db, run_id)
+        first = db.scalars(select(Curve).where(Curve.test_run_id == run_id)).one()
+        first.channels = ["specimen_width"]
+        for key, kind, channels in (
+            ("a-derived", "derived", ["force"]),
+            ("step-2", "measured", ["displacement", "force"]),
+        ):
+            db.add(
+                Curve(
+                    test_run_id=run_id,
+                    key=key,
+                    label=key,
+                    kind=kind,
+                    storage_path=first.storage_path,
+                    row_count=7,
+                    sha256=first.sha256,
+                    byte_size=first.byte_size,
+                    channels=channels,
+                )
+            )
+        db.commit()
+
+        listed = client.get("/api/test-runs", headers=admin_headers).json()["items"]
+        row = next(one for one in listed if one["id"] == created["id"])
+        assert [(c["key"], c["kind"], c["channels"]) for c in row["curves"]] == [
+            (first.key, "measured", ["specimen_width"]),
+            ("step-2", "measured", ["displacement", "force"]),
+            ("a-derived", "derived", ["force"]),
+        ]
+        # 기존 칸은 그대로 첫 곡선의 것이다 — 이미 쓰는 쪽이 있다.
+        assert row["channels"] == ["specimen_width"]
+        assert row["row_count"] == row["curves"][0]["row_count"] == first.row_count
+        # 상세와 같은 답이다.
+        detail = client.get(f"/api/test-runs/{created['id']}", headers=admin_headers).json()
+        assert detail["curves"] == row["curves"]
+
     def test_점이_많은_시험도_솎지_않고_받을_수_있다(
         self,
         client: TestClient,

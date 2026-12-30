@@ -39834,6 +39834,7 @@
             "type": "string"
           },
           "curves": {
+            "default": [],
             "items": {
               "$ref": "#/components/schemas/CurveOut"
             },
@@ -40211,7 +40212,6 @@
           "created_at",
           "summary",
           "source_metadata",
-          "curves",
           "parser_version"
         ],
         "title": "TestRunDetailOut",
@@ -40271,6 +40271,14 @@
             "default": "실측",
             "title": "Curve Origin Label",
             "type": "string"
+          },
+          "curves": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CurveOut"
+            },
+            "title": "Curves",
+            "type": "array"
           },
           "division": {
             "anyOf": [
