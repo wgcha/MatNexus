@@ -118,7 +118,7 @@ class Settings(AFXDialog):
         self.server = AFXTextField(page, 50, say(u"Server address"), None, 0, AFXTEXTFIELD_STRING)
         self.server.setText(say(config["server"]))
         self.token = AFXTextField(page, 50, say(u"Token"), None, 0, AFXTEXTFIELD_STRING)
-        hint = u"Issue a token on the Abaqus page of the MatNexus web."
+        hint = u"Issue a token on the Abaqus page of the MatNexus web. HyperMesh and Ansys share it."
         if config["token"]:
             hint = u"A token is saved. Paste a new one only to replace it."
         FXLabel(page, say(hint))
@@ -130,7 +130,7 @@ class Settings(AFXDialog):
 
     def on_save(self, sender, sel, ptr):
         config = self.owner.config
-        config["server"] = core.plain(self.server.getText()).strip().rstrip("/")
+        config["server"] = core.clean_server(core.plain(self.server.getText()))
         config["token"] = core.plain(self.token.getText()).strip() or config["token"]
         self.hide()
         self.owner.run(self.owner.save_and_connect)
@@ -305,7 +305,7 @@ class Window(AFXDataDialog):
         return self.shown_rows[at] if 0 <= at < len(self.shown_rows) else None
 
     def save_and_connect(self):
-        core.save_config(self.config)
+        core.save_connection(self.config)
         self.connect()
 
     def connect(self):

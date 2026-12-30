@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 from collections.abc import Iterator
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -46,7 +47,8 @@ def _program(source: str) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _whole() -> Iterator[None]:
+def _whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     yield
     mock.Snippet.broken = False
 

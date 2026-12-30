@@ -53,29 +53,74 @@ proc ::MatNexus::read_text {path} {
     return $text
 }
 
+# 끝의 `/` 와 `/api` 를 뗀다. 그 밖의 경로는 앞단 서버가 준 것일 수 있어 둔다.
+proc ::MatNexus::clean_server {text} {
+    set text [string trimright [string trim $text] /]
+    regexp {^(\w+://[^/]+.*?)/+api$} $text -> text
+    return $text
+}
+
+# 값이 있는 줄만. 아는 키가 아닌 줄(주석 등)은 건너뛰고, BOM 과 CRLF 를 견딘다.
+proc ::MatNexus::read_config {path} {
+    set found {}
+    if {![file exists $path]} {return $found}
+    foreach line [split [string trimleft [read_text $path] \ufeff] \n] {
+        if {[regexp {^(server|token|units|purpose)\s*=\s*(\S.*)$} [string trim $line] -> key value]} {
+            if {$key eq "server"} {set value [clean_server $value]}
+            dict set found $key $value
+        }
+    }
+    return $found
+}
+
+# CAE 프로그램들이 함께 쓰는 서버 주소와 토큰(ADR 0109). Ansys · Abaqus 플러그인과 pkg_matfit 도 읽는다.
+proc ::MatNexus::common_path {} {
+    if {[info exists ::env(APPDATA)]} {
+        return [file join $::env(APPDATA) MatNexus common.conf]
+    }
+    return [file join [file normalize ~] .config MatNexus common.conf]
+}
+
+# 둘 다 있을 때만 쓴다. 다른 파일에서 하나씩 가져오면 한 서버의 토큰이 다른 서버로 간다.
+proc ::MatNexus::common_pair {} {
+    set found [read_config [common_path]]
+    if {![dict exists $found server] || ![dict exists $found token]} {return {}}
+    return [dict create server [dict get $found server] token [dict get $found token]]
+}
+
 proc ::MatNexus::load_config {} {
     variable config
     variable home
-    # 받은 꾸러미에 서버 주소가 적혀 있다. 사람이 고친 설정이 이긴다.
-    foreach path [list [file join $home server.conf] [config_path]] {
-        if {![file exists $path]} continue
-        foreach line [split [read_text $path] \n] {
-            if {[regexp {^(server|token|units|purpose)=(.*)$} [string trim $line] -> key value]} {
-                dict set config $key $value
-            }
-        }
-    }
+    # 받은 꾸러미에 서버 주소가 적혀 있다. 사람이 고친 설정이, 그보다 함께 쓰는 것이 이긴다.
+    set config [dict merge $config [read_config [file join $home server.conf]] \
+        [read_config [config_path]] [common_pair]]
 }
 
-proc ::MatNexus::save_config {} {
-    variable config
-    set path [config_path]
+proc ::MatNexus::write_config {path values} {
     file mkdir [file dirname $path]
     set out [open $path w]
     catch {file attributes $path -permissions 0600}
-    fconfigure $out -encoding utf-8
-    dict for {key value} $config {puts $out "$key=$value"}
+    fconfigure $out -encoding utf-8 -translation lf
+    dict for {key value} $values {if {$value ne ""} {puts $out "$key=$value"}}
     close $out
+}
+
+# 단위와 사용목적만. 예전 판이 이 파일에 적어 둔 주소와 토큰은 그대로 남긴다.
+proc ::MatNexus::save_config {} {
+    variable config
+    write_config [config_path] [dict merge \
+        [dict filter [read_config [config_path]] script {key value} {expr {$key in {server token}}}] \
+        [dict filter $config script {key value} {expr {$key in {units purpose}}}]]
+}
+
+# 설정 창에서 저장할 때. 함께 쓰는 파일에 적고, 제 파일의 주소와 토큰은 지운다.
+proc ::MatNexus::save_connection {} {
+    variable config
+    set pair [dict create server [dict get $config server] token [dict get $config token]]
+    if {"" in [dict values $pair]} return
+    write_config [common_path] $pair
+    write_config [config_path] \
+        [dict filter $config script {key value} {expr {$key in {units purpose}}}]
 }
 
 # ── JSON ────────────────────────────────────────────────────────────────────────
@@ -187,6 +232,29 @@ proc ::MatNexus::encode {text} {
 # 받은 바이트를 그대로 돌려준다. body 가 있으면 POST.
 proc ::MatNexus::fetch {path {body ""}} {
     variable config
+    set used [list [dict get $config server] [dict get $config token]]
+    lassign [ask $path $body] status data
+    if {$status == 401} {
+        # 다른 프로그램이 그새 함께 쓰는 파일에 새 토큰을 적었으면 그것으로 한 번 더.
+        set pair [common_pair]
+        if {$pair ne "" && [dict values $pair] ne $used} {
+            set config [dict merge $config $pair]
+            lassign [ask $path $body] status data
+        }
+    }
+    if {$status == 200} {return $data}
+    if {$status == 401} {error "토큰이 유효하지 않습니다. MatNexus 의 「HyperMesh 연결」 에서 새로 발급하세요."}
+    set why "HTTP $status"
+    catch {
+        set found [json [encoding convertfrom utf-8 $data]]
+        set why [dict get $found error message]
+    }
+    error $why
+}
+
+# `{상태 바이트}`.
+proc ::MatNexus::ask {path body} {
+    variable config
     set server [string trimright [dict get $config server] /]
     set token [dict get $config token]
     if {$server eq "" || $token eq ""} {error "서버 주소와 토큰을 먼저 설정하세요."}
@@ -197,14 +265,7 @@ proc ::MatNexus::fetch {path {body ""}} {
         lassign [fetch_http $url $token $body] status data
     }
     note "[expr {$body eq "" ? "GET" : "POST"}] $path -> $status"
-    if {$status == 200} {return $data}
-    if {$status == 401} {error "토큰이 유효하지 않습니다. MatNexus 의 「HyperMesh 연결」 에서 새로 발급하세요."}
-    set why "HTTP $status"
-    catch {
-        set found [json [encoding convertfrom utf-8 $data]]
-        set why [dict get $found error message]
-    }
-    error $why
+    return [list $status $data]
 }
 
 proc ::MatNexus::fetch_http {url token body} {

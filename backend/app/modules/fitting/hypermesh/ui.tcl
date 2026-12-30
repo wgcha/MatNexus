@@ -24,6 +24,8 @@ proc ::MatNexus::launch {} {
         return
     }
     build
+    # 확장을 읽은 뒤에 다른 프로그램에서 토큰을 넣었을 수 있다.
+    if {[dict get $config token] eq ""} load_config
     if {[dict get $config token] eq "" || [dict get $config server] eq ""} {
         settings
     } else {
@@ -401,7 +403,7 @@ proc ::MatNexus::settings {} {
         grid $f.l$name -row $row -column 0 -sticky w -padx {0 8} -pady 4
         grid $f.$name -row $row -column 1 -sticky ew -pady 4
     }
-    ttk::label $f.hint -text "토큰은 MatNexus 의 「HyperMesh 연결」 화면에서 발급합니다."
+    ttk::label $f.hint -text "「HyperMesh 연결」 화면에서 발급합니다. Ansys · Abaqus 와 함께 씁니다."
     grid $f.hint -row 2 -column 1 -sticky w
     set b [ttk::frame $f.b]
     ttk::button $b.report -text "문의용 기록 복사" -command {
@@ -420,9 +422,9 @@ proc ::MatNexus::save_settings {} {
     variable w
     variable config
     variable form
-    dict set config server [string trimright [string trim $form(server)] /]
-    dict set config token [string trim $form(token)]
-    save_config
+    dict set config server [clean_server $form(server)]
+    if {[string trim $form(token)] ne ""} {dict set config token [string trim $form(token)]}
+    save_connection
     destroy $w.settings
     run connect
 }
