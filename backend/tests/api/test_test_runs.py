@@ -27,6 +27,8 @@ from app.jobs.models import Job
 from app.modules.tests import services
 from app.modules.tests.definitions import ensure_builtin_test_types
 from app.modules.tests.models import Curve, TestRun, TestSummary
+from app.shared import filestore
+from matcore import curves
 
 TRA = Path(__file__).resolve().parents[1] / "fixtures" / "Example.tra"
 
@@ -797,6 +799,50 @@ class TestCurve:
         # 준다 — 같은 점을 두 번 넣어 개수를 맞추면 실제 점은 하나 적어진다.
         assert body["returned"] == len(body["points"]) <= 10
         assert len({tuple(p) for p in body["points"]}) == len(body["points"])
+
+    def test_점이_많은_시험도_솎지_않고_받을_수_있다(
+        self,
+        client: TestClient,
+        db: Session,
+        admin_headers: dict[str, str],
+        tensile: None,
+        specimen: dict[str, Any],
+    ) -> None:
+        """바깥 프로그램이 필터 · 충격량을 다시 계산하려면 측정한 점이 전부 있어야 한다."""
+        added = 6000  # 예전 상한(5000)을 넘긴다
+        tail = b"".join(
+            f"\r\n{20.01 + index * 0.001:.4f},{3400 + index % 7},0.0".encode()
+            for index in range(added)
+        )
+        created = _upload(
+            client, admin_headers, specimen["id"], content=TRA.read_bytes().rstrip() + tail
+        ).json()
+        run_id = uuid.UUID(created["id"])
+        services.parse_run(db, run_id)
+        url = f"/api/test-runs/{created['id']}/curve"
+
+        response = client.get(f"{url}?max_points=200000", headers=admin_headers)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["row_count"] == body["returned"] == len(body["points"]) == 18 + added
+        # 개수만이 아니라 값도 저장된 곡선 그대로다.
+        stored = db.scalars(select(Curve).where(Curve.test_run_id == run_id)).one()
+        columns = curves.read_columns(filestore.read_bytes(stored.storage_path), ["force"])
+        assert [point[1] for point in body["points"]] == columns["force"]
+
+        # 안 적으면 예전처럼 화면용으로 줄인다.
+        default = client.get(url, headers=admin_headers).json()
+        assert default["row_count"] == 18 + added
+        assert default["returned"] <= 1200
+
+    def test_상한을_넘겨_달라고_하면_거절한다(
+        self, client: TestClient, admin_headers: dict[str, str]
+    ) -> None:
+        """pkg_matfit 은 422 를 받으면 옛 서버로 보고 5000 으로 다시 부른다."""
+        response = client.get(
+            f"/api/test-runs/{uuid.uuid4()}/curve?max_points=200001", headers=admin_headers
+        )
+        assert response.status_code == 422
 
     def test_없는_채널을_달라고_하면_알려_준다(
         self,
