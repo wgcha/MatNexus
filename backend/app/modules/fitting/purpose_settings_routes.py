@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -25,9 +26,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.modules.accounts.models import User
 from app.modules.fitting import purposes, renderers
-from app.modules.fitting.models import PurposeFormat, PurposeSetting
-from app.shared import audit, permissions
+from app.modules.fitting.models import ExportProfile, PurposeFormat, PurposeSetting
+from app.shared import audit, litdeck, permissions
 from app.shared.auth import current_user
+from app.shared.deckmap import twin_of
 from app.shared.errors import AppError, Conflict, NotFound
 from matcore import cards, export
 
@@ -37,6 +39,9 @@ FIELDS = ("label", "hint", "models", "basic_note", "plastic", "addon")
 
 #: 분류할 것이 아닌 형식 — 솔버가 읽는 파일이 아니다.
 NOT_DECKS = {"json"}
+
+#: 솔버를 알려 주는 확장자. `inp` · `dat` 은 여러 솔버가 써서 뺀다.
+_TELLING = set(litdeck.SOLVER_OF_EXTENSION) - {"inp", "dat"}
 
 WHAT = "사용목적 설정"
 
@@ -90,7 +95,7 @@ class PurposeSettingsOut(BaseModel):
     purposes: list[PurposeSettingOut]
     formats: list[PurposeSettingFormatOut]
     solvers: list[str]
-    """지금 쓰는 솔버 이름들."""
+    """고를 수 있는 솔버 이름들 — 목적 표의 것과 해석용 물성 정의에 있는 것."""
 
 
 class PurposeOrderIn(BaseModel):
@@ -125,13 +130,86 @@ def _plain(text: str) -> str:
     return "".join(one for one in text.casefold() if one.isalnum())
 
 
-def _guess(target: export.Renderer, solvers: dict[str, str]) -> str:
+def _contained(text: str, names: list[tuple[str, str]]) -> str:
     """이름에 솔버가 들어 있으면 그것. 긴 이름 먼저 — `openradioss` 가 `radioss` 를 품는다."""
-    text = _plain(f"{target.key} {target.label}")
-    for key, label in sorted(solvers.items(), key=lambda one: -len(one[1])):
+    text = _plain(text)
+    for key, label in sorted(names, key=lambda one: -len(one[1])):
         if _plain(label) in text or (key.isalnum() and key in text):
             return label
     return ""
+
+
+def _stated(label: str, solver: str, names: list[tuple[str, str]]) -> str:
+    """정의가 **말한** 솔버 — 적어 둔 `solver`, 없으면 이름의 괄호 앞(「HFSS (유전)」).
+
+    괄호 앞이 솔버라는 것은 내보내기 메뉴의 묶음과 같은 규칙이다(`formatGroups.ts`).
+    이미 있는 솔버면 그 이름으로 맞춘다 — `dyna` 와 `LS-DYNA` 가 둘로 서지 않게.
+    """
+    said = solver.strip() or (label.split(" (", 1)[0].strip() if " (" in label else "")
+    known = {_plain(text): name for key, name in names for text in (key, name)}
+    return known.get(_plain(said), said)[:60]
+
+
+@dataclass(frozen=True)
+class _Solvers:
+    names: list[tuple[str, str]]
+    """고를 수 있는 솔버 `(key, 이름)`. 목적 표의 것이 앞이다."""
+    of: dict[str, str]
+    """형식마다 짐작한 솔버 이름. 못 하면 빈 글자다."""
+
+
+def _solver_names(
+    db: Session, table: list[purposes.PurposeDef], targets: dict[str, export.Renderer]
+) -> _Solvers:
+    """목적 표의 솔버와 **해석용 물성 정의에 있는 솔버 전부.**
+
+    전에는 목적 표가 쓰는 것만 줘서, 등록한 정의의 솔버(HFSS …)와 아직 어느 목적에도 안 넣은
+    기본 형식의 솔버(CST …)를 고를 수 없었다. 꺼 둔 정의도 센다 — 켜기 전에 정할 수 있게.
+    """
+    shipped = purposes.resolve(purposes.load(), targets)
+    names = list({**_solvers(shipped), **_solvers(table)}.items())
+    stated: dict[str, str] = {}
+
+    def add(name: str) -> None:
+        if name not in {one for _, one in names}:
+            names.append((purposes.solver_key_of(name), name))
+
+    builtin = {one.key for one in export.list_renderers()}
+    for one in targets.values():
+        if one.key in builtin and (found := _stated(one.label, one.solver, names)):
+            stated[one.key] = found
+            add(found)
+    known = list(names)
+    loose: list[tuple[str, str, str]] = []
+    for row in db.scalars(
+        select(ExportProfile)
+        .where(ExportProfile.deleted_at.is_(None))
+        .order_by(ExportProfile.key)
+    ):
+        # 기본 형식의 정의판은 같은 솔버다 — 켜 두었을 때만 센다(분류할 형식이다).
+        if row.key not in targets and twin_of(row.key) is not None:
+            continue
+        solver = str(row.definition.get("solver") or "")
+        found = _stated(row.label, solver, names)
+        if not found:
+            loose.append((row.key, row.label, str(row.definition.get("extension") or "")))
+            continue
+        # 「LS-DYNA 박스 Xia (MAT_274)」 는 LS-DYNA 다. 「ANSYS HFSS (유전)」 처럼 아닐 수도
+        # 있어 괄호 앞 전체도 목록에 남긴다.
+        stated[row.key] = ("" if solver.strip() else _contained(found, known)) or found
+        add(found)
+    # 솔버를 따로 말하지 않은 이름은 **다 모은 뒤에** 견준다. 끝내 모르면 이름 전체도 고를 수
+    # 있게 두되(내보내기 메뉴가 그렇게 묶는다) 미리 골라 두지는 않는다.
+    whole: list[tuple[str, str]] = []
+    for key, label, extension in loose:
+        found = _contained(f"{key} {label}", names)
+        ending = extension.lower().lstrip(".")
+        if not found and ending in _TELLING:
+            found = dict(names).get(litdeck.SOLVER_OF_EXTENSION[ending], "")
+        stated[key] = found
+        if not found:
+            whole.append((purposes.solver_key_of(label[:60]), label[:60]))
+    return _Solvers(names=[*names, *whole], of=stated)
 
 
 def _targets(db: Session) -> dict[str, export.Renderer]:
@@ -149,7 +227,7 @@ def _settings(db: Session) -> PurposeSettingsOut:
     rows = {one.key: one for one in db.scalars(select(PurposeSetting))}
     every = purposes.everything(db, targets)
     table = [one for one, _ in every]
-    solvers = _solvers(table)
+    solvers = _solver_names(db, table, targets)
     placed = _classification(table)
     moved = set(db.scalars(select(PurposeFormat.format_key)))
     builtin = {one.key for one in export.list_renderers()}
@@ -181,14 +259,16 @@ def _settings(db: Session) -> PurposeSettingsOut:
                 builtin=one.key in builtin,
                 requires=list(export.requires_labels(one)),
                 solver=(
-                    placed[one.key][0].label if one.key in placed else _guess(one, solvers)
+                    placed[one.key][0].label
+                    if one.key in placed
+                    else solvers.of.get(one.key, "")
                 ),
                 levels=placed[one.key][1] if one.key in placed else {},
                 changed=one.key in moved,
             )
             for one in targets.values()
         ],
-        solvers=sorted(set(solvers.values()), key=str.casefold),
+        solvers=sorted({name for _, name in solvers.names}, key=str.casefold),
     )
 
 
@@ -371,7 +451,8 @@ def classify_format(
     shipped = purposes.resolve(purposes.load(), targets)
     names = {
         _plain(label): (solver_key, label)
-        for solver_key, label in [*_solvers(table).items(), *_solvers(shipped).items()]
+        # 먼저 적은 것이 이긴다 — 목적 표의 key 를 지킨다.
+        for solver_key, label in reversed(_solver_names(db, table, targets).names)
     }
     solver_key, solver_label = names.get(
         _plain(payload.solver), (purposes.solver_key_of(payload.solver), payload.solver)

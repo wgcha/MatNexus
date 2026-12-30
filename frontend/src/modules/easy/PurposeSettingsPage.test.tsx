@@ -80,6 +80,30 @@ describe('사용목적 · 카드 분류', () => {
     expect(screen.getAllByText('맞음')).toHaveLength(2)
   })
 
+  it('짐작한 솔버가 있어도 정의에 있는 솔버를 전부 고를 수 있고, 없으면 적는다', async () => {
+    get.mockResolvedValue({ ...SETTINGS, solvers: ['CST Studio Suite', 'HFSS', 'LS-DYNA'] })
+    put.mockResolvedValue(SETTINGS)
+    render(<PurposeSettingsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '박스 Xia 분류하기' }))
+    const picker = screen.getByLabelText('솔버')
+    expect(picker).toHaveValue('LS-DYNA')
+    expect(within(picker).getByRole('option', { name: 'CST Studio Suite' })).toBeInTheDocument()
+    fireEvent.change(picker, { target: { value: 'HFSS' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put.mock.calls[0][1].solver).toBe('HFSS')
+
+    fireEvent.click(await screen.findByRole('button', { name: '박스 Xia 분류하기' }))
+    const again = screen.getByLabelText('솔버')
+    const direct = within(again).getByRole<HTMLOptionElement>('option', { name: /직접 입력/ })
+    fireEvent.change(again, { target: { value: direct.value } })
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('새 솔버 이름'), { target: { value: 'Feko' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    expect(put.mock.calls[1][1].solver).toBe('Feko')
+  })
+
   it('쓰지 않는 기본 형식은 접어 두고 할 일로 세지 않는다', async () => {
     render(<PurposeSettingsPage />)
     expect(await screen.findByText('분류를 기다리는 형식 1개')).toBeInTheDocument()
