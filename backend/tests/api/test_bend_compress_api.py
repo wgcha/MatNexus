@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from app.modules.vocabulary.definitions import (
 )
 from app.modules.vocabulary.models import Vocabulary, VocabularyTerm
 from app.shared import ingest
+from matcore import extensions
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -859,3 +861,102 @@ class TestChain:
         )
         assert deck.status_code == 200, deck.text
         assert "*MAT_LOW_DENSITY_FOAM" in deck.text
+
+
+class TestPlastic:
+    def test_3점_굽힘에서_소성_표_카드와_DYNA_덱까지(
+        self, client: TestClient, db: Session, admin_headers: dict[str, str], seeded: None
+    ) -> None:
+        """2026-12-30 — 확장의 「3점 굽힘 탄소성」 이 중심 코드 없이 카드 · 덱까지 간다. 화면이
+        보내는 대로 숫자 칸은 글자다. 시편 하나로도 된다."""
+        plastic = importlib.import_module(f"{extensions.PACKAGE}.flexural.plastic")
+        law = plastic.Law(
+            np.array([90e6, 0.002, 0.06]), np.array([50e6, 20e6, 40.0, 0.8]), 0.4
+        )
+        beam = plastic.section(law, E_FLEX, 0.3, 0.010, 0.004, wide=False, top=0.3)
+        drop, load = plastic.load_deflection(
+            beam,
+            0.064,
+            thickness=0.004,
+            shear_stiffness=5 / 6 * E_FLEX / 2.6 * 0.010 * 0.004,
+        )
+        travel = np.linspace(0, 0.010, 200)
+        rows = "\n".join(
+            f"{f:.6g},{d * 1e3:.6g},{d * 1e3:.6g}"
+            for f, d in zip(np.interp(travel, drop, load), travel, strict=True)
+        )
+        head = '"Standard force","Standard travel","Deflection"\n"N","mm","mm"\n'
+        _import(client, admin_headers, "iso_178")
+        (run_id,) = _runs(
+            client,
+            db,
+            admin_headers,
+            standard="ISO 178 (플라스틱 3점 굽힘)",
+            test_type="flexural",
+            filename="bend.tra",
+            data=(head + rows + "\n").encode(),
+            count=1,
+        )
+        _process(
+            client,
+            admin_headers,
+            run_id,
+            [
+                {
+                    "plugin": "flexural.engineering",
+                    "options": {
+                        "support_span": "@specimen_span",
+                        "width": "@specimen_width",
+                        "thickness": "@specimen_thickness",
+                    },
+                }
+            ],
+        )
+        group = client.post(
+            "/api/groups",
+            json={
+                "plugin_id": "flexural.elastoplastic",
+                "run_ids": [run_id],
+                "options": {
+                    "section_state": "beam",
+                    "swift_weight": "",
+                    "extrapolate_to": "0.5",
+                    "youngs_modulus_gpa": "",
+                    "support_radius_mm": "0",
+                },
+            },
+            headers=admin_headers,
+        )
+        assert group.status_code == 201, group.text
+        found = group.json()["values"]
+        assert found["youngs_modulus_fit"] == pytest.approx(E_FLEX, rel=0.02)
+        assert found["yield_stress_fit"] == pytest.approx(
+            float(law.stress(np.array([0.002]))[0]), rel=0.03
+        )
+        card = client.post(
+            "/api/fitting/cards/from-group",
+            json={
+                "group_result_id": group.json()["id"],
+                "label": "굽힘 탄소성",
+                "poisson_ratio": 0.35,
+                "density": 1200.0,
+            },
+            headers=admin_headers,
+        )
+        assert card.status_code == 201, card.text
+        blocks = card.json()["blocks"]
+        assert blocks["elastic"]["values"]["youngs_modulus_source"] == "equivalent:3점 굽힘"
+        table = blocks["table"]["rows"]
+        at = found["plastic_strain_max"] / 2
+        read = np.interp(
+            at, [r["plastic_strain"] for r in table], [r["true_stress"] for r in table]
+        )
+        assert read == pytest.approx(float(law.stress(np.array([at]))[0]), rel=0.03)
+        deck = client.get(
+            f"/api/fitting/cards/{card.json()['id']}/export",
+            params={"format": "dyna", "units": "si"},
+            headers=admin_headers,
+        )
+        assert deck.status_code == 200, deck.text
+        assert "*MAT_PIECEWISE_LINEAR_PLASTICITY" in deck.text and "*DEFINE_CURVE" in deck.text
+        assert "외삽 구간은 시험으로" in deck.text

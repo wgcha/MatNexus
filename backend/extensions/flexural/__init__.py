@@ -8,6 +8,8 @@
            flexural.modulus       굽힘 탄성률(등가 E) — 현 · 회귀 · 할선 · 접선 · 응력 띠
            flexural.strength      굽힘 강도 · 파단 · ISO 178 규정 처짐 응력 σfC
     묶음   flexural.equivalent    시편 여럿의 굽힘 탄성률 → 등가 E 카드(탄성 블록) + 참고 물성
+           flexural.elastoplastic 3점 하중-처짐 → Swift · Hockett-Sherby 조합 → 소성 표 카드
+                                  (솔버 없이, `plastic.py`)
 
 **규격마다 다른 것은 고를 수 있게 둔다** — 처리 단계는 시편이 어느 규격인지 모른다(숫자 치수만
 받는다). 3점 · 4점은 하중 스팬으로, 처짐 측정은 처짐 열로, 탄성률 정의는 방법 · 구간으로
@@ -21,7 +23,7 @@ from __future__ import annotations
 from matcore.processing.tensile import TOE_VALUES, toe_compensation_on, toe_params
 from matcore.registry import ParamSpec, Produced, register
 
-from . import bending
+from . import bending, plastic
 from . import card as _card  # noqa: F401  (블록 등록)
 
 _METHOD_LABELS = {
@@ -391,3 +393,108 @@ register(
     # 2: 하중 방식(3점 · 4점)을 남겨 등가 E 의 출처로 쓴다(2026-11-14, VOC 49).
     version="2",
 )(bending.equivalent_modulus)
+
+register(
+    id="flexural.elastoplastic",
+    kind="grouping",
+    label="3점 굽힘 탄소성 (Swift + Hockett-Sherby)",
+    applies_to=("flexural",),
+    params=(
+        ParamSpec(
+            name="section_state",
+            label="단면 가정",
+            type="choice",
+            default="auto",
+            choices=("auto", "beam", "wide"),
+            choice_labels={
+                "auto": "자동 (폭/두께 8 이상이면 넓은 판)",
+                "beam": "좁은 보",
+                "wide": "넓은 판 (폭 방향 변형 0)",
+            },
+            help="판재처럼 폭이 넓으면 폭 방향이 구속돼 같은 재료도 응력이 최대 15% 큽니다.",
+        ),
+        ParamSpec(
+            name="swift_weight",
+            label="Swift 비중 α (0~1)",
+            type="float",
+            unit="1",
+            help=(
+                "비우면 함께 맞춥니다. 굽힘만으로는 대개 안 정해져 표를 늘린 구간의 높낮이를 "
+                "정하는 값입니다 — 1 이면 계속 오르고 0 이면 포화합니다."
+            ),
+        ),
+        ParamSpec(
+            name="extrapolate_to",
+            label="표를 늘릴 소성변형률",
+            type="float",
+            unit="1",
+            help=(
+                "예: 1.0 (= 100%). 비우면 시험이 이른 데까지만 냅니다. 늘린 구간은 식이 답한 "
+                "것입니다."
+            ),
+        ),
+        ParamSpec(
+            name="youngs_modulus_gpa",
+            label="탄성계수 E (GPa)",
+            type="float",
+            help=(
+                "인장 등으로 아는 값. 넣으면 모자란 기울기를 장비 처짐으로 보고 뺍니다 — "
+                "크로스헤드로 쟀으면 넣는 것이 좋습니다. 비우면 E 도 함께 맞춥니다."
+            ),
+        ),
+        ParamSpec(
+            name="support_radius_mm",
+            label="받침 반지름 (mm)",
+            type="float",
+            help="깊이 누를수록 닿는 자리가 안으로 옮겨 스팬이 줄어듭니다. 비우면 0.",
+        ),
+    ),
+    makes_values=(
+        Produced(key="youngs_modulus_fit", label="탄성계수 E", si_unit="Pa"),
+        Produced(key="yield_stress_fit", label="항복응력 (소성변형률 0.2%)", si_unit="Pa"),
+        Produced(key="swift_weight", label="Swift 비중 α", si_unit="1"),
+        Produced(key="swift_k", label="Swift K", si_unit="Pa"),
+        Produced(key="swift_e0", label="Swift ε₀", si_unit="1"),
+        Produced(key="swift_n", label="Swift n", si_unit="1"),
+        Produced(key="hs_sigma_0", label="Hockett-Sherby σ₀", si_unit="Pa"),
+        Produced(key="hs_q", label="Hockett-Sherby Q", si_unit="Pa"),
+        Produced(key="hs_b", label="Hockett-Sherby b", si_unit="1"),
+        Produced(key="hs_n", label="Hockett-Sherby n", si_unit="1"),
+        Produced(
+            key="force_rmse",
+            label="하중 오차 (최대 하중 대비)",
+            si_unit="1",
+            help="계산한 하중-처짐과 잰 것의 차이(RMSE).",
+        ),
+        Produced(
+            key="plastic_strain_max",
+            label="시험이 이른 소성변형률",
+            si_unit="1",
+            help="바깥 면의 값. 표는 여기까지가 시험이 답한 범위다.",
+        ),
+        Produced(key="stress_at_max", label="그 자리의 진응력", si_unit="Pa"),
+        Produced(
+            key="form_spread",
+            label="식에 따른 차이",
+            si_unit="1",
+            help="그 자리에서 두 식을 따로 맞춘 응력의 차이. 크면 표 끝을 덜 믿는다.",
+        ),
+        Produced(key="sample_count", label="시편 수", si_unit="1"),
+    ),
+    makes_columns=(
+        Produced(key="strain_true_plastic", label="진소성변형률", si_unit="1"),
+        Produced(key="stress_true", label="진응력", si_unit="Pa"),
+    ),
+    members={
+        "from": "adopted_result",
+        "columns": [bending.FORCE, bending.STRAIN],
+        "values": ["support_span", "beam_width", "beam_thickness"],
+        "optional": ["load_span"],
+        "material_fields": ["poisson_ratio"],
+    },
+    card=plastic.card_blocks,
+    # 시편 하나로도 카드가 된다 — 인장 카드와 같다.
+    min_members=1,
+    order=45,
+    version="1",
+)(plastic.elastoplastic)
