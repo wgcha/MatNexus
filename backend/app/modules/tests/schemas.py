@@ -338,6 +338,26 @@ class SourceReplaceOut(BaseModel):
     돌리지 않는다."""
 
 
+class CurveOut(BaseModel):
+    """저장된 곡선 하나.
+
+    **여럿일 수 있다.** TA DMA850 주파수-온도 스윕은 `[step]` 마다 별개 측정이라
+    곡선이 6벌 나온다. 하나만 보여 주면 나머지는 저장돼 있는데 화면에서 영원히
+    안 보인다 — 실제로 그랬다.
+    """
+
+    key: str
+    label: str | None
+    """표 이름(`Temperature Sweep (Multifrequency) - 2`). 없을 수 있다."""
+    kind: str
+    """`measured`(측정) | `derived`(장비가 계산해 준 것).
+
+    **버리지도 섞지도 않는다.** 버리면 장비가 계산한 결과를 잃고, 섞으면 Phase 3
+    의 처리가 마스터 곡선을 원본으로 착각한다."""
+    row_count: int
+    channels: list[str]
+
+
 class TestRunOut(BaseModel):
     id: uuid.UUID
     result_count: int = 0
@@ -405,6 +425,12 @@ class TestRunOut(BaseModel):
 
     row_count: int | None
     channels: list[str]
+    """**첫 곡선**(측정이 먼저)의 채널. 나머지 곡선까지 보려면 `curves` 를 본다."""
+    curves: list[CurveOut] = []
+    """저장된 곡선 전부 — 측정이 먼저, 첫 항목이 위 `row_count` · `channels` 의 곡선이다.
+
+    **목록에도 싣는다**(2026-12-30). `channels` 만으로는 하중-변위가 둘째 곡선에만 있는
+    시험을 채널로 고르는 쪽(pkg_matfit)이 「채널 없음」 으로 빼 버렸다."""
     warnings: list[str]
     created_at: datetime
     hold_reason: str | None = None
@@ -433,26 +459,6 @@ class TestSummaryOut(BaseModel):
     """단위만으로 못 가르는 것을 가른다 — 변형률은 %, 개수는 그대로."""
 
 
-class CurveOut(BaseModel):
-    """저장된 곡선 하나.
-
-    **여럿일 수 있다.** TA DMA850 주파수-온도 스윕은 `[step]` 마다 별개 측정이라
-    곡선이 6벌 나온다. 하나만 보여 주면 나머지는 저장돼 있는데 화면에서 영원히
-    안 보인다 — 실제로 그랬다.
-    """
-
-    key: str
-    label: str | None
-    """표 이름(`Temperature Sweep (Multifrequency) - 2`). 없을 수 있다."""
-    kind: str
-    """`measured`(측정) | `derived`(장비가 계산해 준 것).
-
-    **버리지도 섞지도 않는다.** 버리면 장비가 계산한 결과를 잃고, 섞으면 Phase 3
-    의 처리가 마스터 곡선을 원본으로 착각한다."""
-    row_count: int
-    channels: list[str]
-
-
 class RunCommissionOut(BaseModel):
     """이 시험이 답하는 측정 의뢰 — 시험 상세의 배지(2026-09-16). 붙은 시험만 갖는다."""
 
@@ -476,7 +482,6 @@ class TestRunDetailOut(TestRunOut):
 
     summary: list[TestSummaryOut]
     source_metadata: dict[str, str]
-    curves: list[CurveOut]
     parser_version: str | None
     """무엇으로 읽었는가(`profile:ta_dma850` · `zwick_tra:1`). 곡선이 이상할 때
     가장 먼저 봐야 하는 값이다."""
