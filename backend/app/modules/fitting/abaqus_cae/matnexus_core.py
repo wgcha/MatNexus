@@ -115,7 +115,11 @@ def note(text):
 
 # ── 설정 ────────────────────────────────────────────────────────────────────────
 
-SETTINGS = ("server", "token", "units", "purpose")
+CONNECTION = ("server", "token")
+CHOICES = ("units", "purpose")
+SETTINGS = CONNECTION + CHOICES
+#: HyperMesh · Ansys · Abaqus 플러그인과 pkg_matfit 이 함께 읽는다.
+COMMON = "common.conf"
 
 
 def config_path(name="abaqus.conf"):
@@ -123,18 +127,42 @@ def config_path(name="abaqus.conf"):
     return os.path.join(base, "MatNexus", name)
 
 
+def clean_server(text):
+    """끝의 `/` 와 `/api` 를 뗀다. 그 밖의 경로는 앞단 서버가 준 것일 수 있어 둔다."""
+    return re.sub(r"^(\w+://[^/]+.*?)/+api$", r"\1", text.strip().rstrip("/"))
+
+
+def read_config(path):
+    """값이 있는 줄만. 아는 키가 아닌 줄(주석 등)은 건너뛰고, BOM 과 CRLF 를 견딘다."""
+    if not os.path.exists(path):
+        return {}
+    with open(path, "rb") as handle:
+        text = handle.read().decode("utf-8", "replace").lstrip(u"\ufeff")
+    found = {}
+    for line in text.splitlines():
+        key, _, value = line.partition(u"=")
+        if key.strip() in SETTINGS and value.strip():
+            found[key.strip()] = value.strip()
+    if "server" in found:
+        found["server"] = clean_server(found["server"])
+    return found
+
+
+def common_pair():
+    """CAE 프로그램들이 함께 쓰는 서버 주소와 토큰(ADR 0109). 둘 다 있을 때만 쓴다.
+
+    주소와 토큰을 다른 파일에서 하나씩 가져오면 한 서버의 토큰이 다른 서버로 간다."""
+    found = read_config(config_path(COMMON))
+    pair = dict((key, found[key]) for key in CONNECTION if key in found)
+    return pair if len(pair) == len(CONNECTION) else {}
+
+
 def load_config():
-    """받은 꾸러미에 서버 주소가 적혀 있다. 사람이 고친 설정이 이긴다."""
+    """받은 꾸러미에 서버 주소가 적혀 있다. 사람이 고친 설정이, 그보다 함께 쓰는 것이 이긴다."""
     config = dict((key, u"") for key in SETTINGS)
-    for path in (os.path.join(HERE, "server.conf"), config_path()):
-        if not os.path.exists(path):
-            continue
-        with open(path, "rb") as handle:
-            lines = handle.read().decode("utf-8").splitlines()
-        for line in lines:
-            key, _, value = line.partition(u"=")
-            if key in config and value:
-                config[key] = value
+    config.update(read_config(os.path.join(HERE, "server.conf")))
+    config.update(read_config(config_path()))
+    config.update(common_pair())
     return config
 
 
@@ -146,8 +174,22 @@ def write_text(path, text):
         handle.write(text.encode("utf-8"))
 
 
+def config_text(config, keys):
+    return u"".join(u"%s=%s\n" % (key, config[key]) for key in keys if config.get(key))
+
+
 def save_config(config):
-    write_text(config_path(), u"".join(u"%s=%s\n" % (key, config[key]) for key in SETTINGS))
+    """단위와 사용목적만. 예전 판이 이 파일에 적어 둔 주소와 토큰은 그대로 남긴다."""
+    kept = read_config(config_path())
+    write_text(config_path(), config_text(kept, CONNECTION) + config_text(config, CHOICES))
+
+
+def save_connection(config):
+    """설정 창에서 저장할 때. 함께 쓰는 파일에 적고, 제 파일의 주소와 토큰은 지운다."""
+    if not all(config[key] for key in CONNECTION):
+        return
+    write_text(config_path(COMMON), config_text(config, CONNECTION))
+    write_text(config_path(), config_text(config, CHOICES))
 
 
 # ── 서버 ────────────────────────────────────────────────────────────────────────
@@ -175,15 +217,19 @@ class Server(object):
         self.config = config
         self.send = send
 
-    def fetch(self, path, body=None):
+    def ask(self, path, text):
+        # Python 2 의 http 는 주소가 유니코드면 본문까지 유니코드로 이어 붙이다 넘어진다.
         server = self.config["server"].rstrip("/")
-        if not server or not self.config["token"]:
+        return self.send(str(server + "/api" + path), str(self.config["token"]), text)
+
+    def fetch(self, path, body=None):
+        used = (self.config["server"], self.config["token"])
+        if not all(used):
             raise Problem(u"Set the server address and token first (Settings).")
         text = None if body is None else json.dumps(body)
-        # Python 2 의 http 는 주소가 유니코드면 본문까지 유니코드로 이어 붙이다 넘어진다.
-        status, answer = self.send(
-            str(server + "/api" + path), str(self.config["token"]), text
-        )
+        status, answer = self.ask(path, text)
+        if status == 401 and self.renewed(used):
+            status, answer = self.ask(path, text)
         note(u"%s %s -> %s" % (u"GET" if body is None else u"POST", path, status))
         if status == 200:
             return answer
@@ -199,6 +245,14 @@ class Server(object):
         raise Problem(
             shown(why, u"The server refused the request (HTTP %s). Settings > Open log." % status)
         )
+
+    def renewed(self, used):
+        """다른 프로그램이 그새 함께 쓰는 파일에 새 토큰을 적었으면 그것으로 바꾼다."""
+        pair = common_pair()
+        if not pair or (pair["server"], pair["token"]) == used:
+            return False
+        self.config.update(pair)
+        return True
 
     def read(self, path, body=None):
         return json.loads(self.fetch(path, body))

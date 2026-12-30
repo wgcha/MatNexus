@@ -8,6 +8,7 @@ MatNexus for HyperMesh (시험판)
   3. 리본의 MatNexus > Materials 를 누릅니다.
      리본이 안 보이면 Tcl 스크립트 실행 메뉴로 matnexus.tcl 을 실행합니다. 같은 창이 열립니다.
   4. 설정 창에 MatNexus 의 「HyperMesh 연결」 화면에서 발급한 토큰을 붙여 넣습니다.
+     이 PC 의 Ansys 나 Abaqus 에서 이미 넣었으면 묻지 않습니다.
 
 사용
   재료나 부품 이름으로 찾기 > 재료 선택 > 받을 파일 확인 > 모델에 등록.
@@ -19,4 +20,5 @@ MatNexus for HyperMesh (시험판)
 등록되는 내용은 MatNexus 웹에서 받는 파일과 같습니다. 플러그인은 비어 있는 재료 번호를
 요청하고, OptiStruct 재료에는 이름을 붙입니다.
 
-토큰은 %APPDATA%\MatNexus\hypermesh.conf 에 평문으로 저장됩니다. 읽기 전용 토큰을 쓰세요.
+서버 주소와 토큰은 %APPDATA%\MatNexus\common.conf 에 평문으로 저장되고, Ansys · Abaqus 플러그인이
+함께 씁니다. 읽기 전용 토큰을 쓰세요. 단위계와 사용목적은 hypermesh.conf 에 따로 저장됩니다.
