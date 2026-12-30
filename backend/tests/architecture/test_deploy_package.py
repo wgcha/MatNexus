@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+import re
+from fnmatch import fnmatch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -257,3 +259,25 @@ def test_간이_운영_스크립트는_화면에_영어만_낸다() -> None:
     code = text.split("#>", 1)[1].splitlines()
     shown = [line for line in code if not line.strip().startswith("#") and not line.isascii()]
     assert not shown, shown
+
+
+def test_릴리스_파일_이름의_버전을_받는_쪽도_안다() -> None:
+    """이름을 붙이는 곳과 찾는 곳이 셋으로 갈려 있다 — 릴리스 · 자동 태그 · `deploy.ps1`.
+
+    자동 태그가 새 이름을 모르면 초록 CI 마다 패키지를 다시 만들고, `deploy.ps1` 이 모르면
+    `-ZipPath` 없는 갱신이 막힌다. v1.359.0 까지의 옛 이름도 계속 받아야 한다.
+    """
+    workflows = ROOT / ".github" / "workflows"
+    release = (workflows / "release-windows.yml").read_text(encoding="utf-8")
+    assert '"deploy_package_${env:TAG}.zip"' in release
+
+    tagger = (workflows / "auto-tag.yml").read_text(encoding="utf-8")
+    found = re.search(r"grep -qE '([^']+)'", tagger)
+    assert found, "auto-tag.yml 에서 배포 패키지를 찾는 줄이 없습니다."
+    deploy = (DEPLOY_SCRIPTS / "deploy.ps1").read_text(encoding="utf-8-sig")
+    pattern = re.search(r"'--pattern', '([^']+)'", deploy)
+    assert pattern, "deploy.ps1 에서 릴리스 자산을 받는 줄이 없습니다."
+
+    for name in ("deploy_package.zip", "deploy_package_v1.360.0.zip"):
+        assert re.search(found[1], name), f"auto-tag.yml 이 {name} 을 모릅니다."
+        assert fnmatch(name, pattern[1]), f"deploy.ps1 이 {name} 을 못 받습니다."
