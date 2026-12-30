@@ -145,8 +145,24 @@ jobs:
           Must ((Code '/api/materials') -eq 200 -and (Code '/api/test-runs') -eq 200) '되돌린 원본의 목록이 열린다'
           Must ((Kept) -eq $before) '되돌려도 자료가 그대로다'
 
-          Must ((Run deploy.ps1 -AppPath $env:PROD -ZipPath $zip -PythonExe $python) -eq 0) '다시 갱신'
-          Wait-Up
+          # 이번에는 사용자가 하는 대로 — 풀어 둔 폴더의 배치 파일로(zip 도 경로도 안 준다).
+          # pwsh 의 모듈 경로는 떼고 부른다 — cmd 를 거치면 그대로 넘어가 5.1 이 7 의 모듈을 집는다(더블클릭에는 없다).
+          function Update {
+            $modules = $env:PSModulePath
+            $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+            try { & cmd /c "$env:TOOLS\0_UPDATE_MatNexus.bat" -Yes | Out-Host; return $LASTEXITCODE }
+            finally { $env:PSModulePath = $modules }
+          }
+          $part = "$env:TOOLS\mcp_server\server.py"
+          Rename-Item $part 'server.py.away'
+          Must ((Update) -ne 0) '덜 풀린 폴더는 거절한다'
+          Must ((Code '/api/fitting/purposes') -eq 404 -and (Kept) -eq $before) '거절하면 서버가 그대로다'
+          Rename-Item "$part.away" 'server.py'
+          Set-Content "$env:TOOLS\stray.txt" 'not in the package'
+          Set-Content "$env:TOOLS\run_server.ps1" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          Must ((Update) -eq 0) '더블클릭 파일로 다시 갱신'
+          Must (-not (Test-Path "$env:PROD\stray.txt")) '목록에 없는 파일은 안 들어간다'
+          Must (-not (Get-Item "$env:PROD\run_server.ps1" -Stream Zone.Identifier -ErrorAction SilentlyContinue)) '인터넷 표시가 안 따라온다'
           Must ((Code '/api/fitting/purposes') -eq 200 -and (Kept) -eq $before) '다시 갱신해도 그대로다'
 
           # DB 까지 백업 시점으로. 서비스를 먼저 멈춘다 — 떠 있으면 비우는 동안 다시 붙는다.
