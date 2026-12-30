@@ -62,6 +62,9 @@ const LEVELS: { key: Level; label: string }[] = [
   { key: 'off', label: '안 씀' },
 ]
 
+/** 솔버 칸의 「직접 입력」 — 솔버 이름과 겹치지 않는 값. */
+const TYPED = '__typed__'
+
 /** 저장하는 동안의 상태와 오류 — 창마다 같다. */
 function useSaving() {
   const [busy, setBusy] = useState(false)
@@ -253,7 +256,7 @@ function FormatDialog({
   const [solver, setSolver] = useState(item.solver)
   const [levels, setLevels] = useState<Record<string, Level>>(item.levels)
   const { busy, error, save } = useSaving()
-  const known = settings.solvers.some((one) => one.toLowerCase() === solver.trim().toLowerCase())
+  const [typing, setTyping] = useState(false)
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -277,24 +280,40 @@ function FormatDialog({
         >
           <div className="space-y-1.5">
             <Label htmlFor="format-solver">솔버</Label>
-            <Input
+            {/* 자동 완성(datalist)은 적힌 글자로 목록을 걸러, 짐작한 솔버가 채워져 있으면 나머지가 안 보였다. */}
+            <select
               id="format-solver"
-              list="format-solvers"
-              value={solver}
-              maxLength={60}
-              placeholder="예: LS-DYNA"
-              onChange={(event) => setSolver(event.target.value)}
-            />
-            <datalist id="format-solvers">
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              value={typing ? TYPED : solver}
+              onChange={(event) => {
+                const picked = event.target.value
+                setTyping(picked === TYPED)
+                setSolver(picked === TYPED ? '' : picked)
+              }}
+            >
+              <option value="" disabled>
+                솔버 선택
+              </option>
               {settings.solvers.map((one) => (
-                <option key={one} value={one} />
+                <option key={one} value={one}>
+                  {one}
+                </option>
               ))}
-            </datalist>
-            {solver.trim() && !known && (
-              <p className="text-muted-foreground text-sm">
-                새 솔버로 추가합니다. 지금 있는 솔버: {settings.solvers.join(', ')}
-              </p>
+              <option value={TYPED}>목록에 없음 — 직접 입력</option>
+            </select>
+            {typing && (
+              <Input
+                aria-label="새 솔버 이름"
+                value={solver}
+                maxLength={60}
+                placeholder="예: Feko"
+                onChange={(event) => setSolver(event.target.value)}
+              />
             )}
+            <p className="text-muted-foreground text-sm">
+              「해석용 물성 정의」 에 있는 솔버가 나옵니다. 정의 이름의 괄호 앞을 솔버로 읽습니다. 예:
+              「HFSS (유전)」
+            </p>
           </div>
           <div className="space-y-2">
             {settings.purposes.map((one) => (

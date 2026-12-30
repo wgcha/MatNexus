@@ -178,6 +178,73 @@ def test_배포본의_분류도_고치고_되돌린다(
     assert fmt(got.json(), "dyna")["levels"]["drop"] == "basic"
 
 
+def test_해석용_물성_정의에_있는_솔버는_전부_고를_수_있다(
+    client: TestClient, db: Session, admin_headers: Headers
+) -> None:
+    """목적 표가 쓰는 솔버만 나와서 HFSS · CST 를 고를 수 없었다."""
+
+    def define(key: str, label: str, *, on: bool = True, **more: str) -> ExportProfile:
+        row = ExportProfile(
+            key=key,
+            label=label,
+            is_active=on,
+            definition={
+                "extension": "txt",
+                "describe": "시험",
+                "needs": [{"block": "xia", "values": ["s0"]}],
+                "lines": [{"text": "{xia.s0}"}],
+                **more,
+            },
+        )
+        db.add(row)
+        return row
+
+    hfss = define("deck_hfss", "HFSS (유전)")
+    define("deck_feko", "Feko (유전)", on=False)
+    define("deck_same", "ls dyna (박스)")
+    define("deck_box", "LS-DYNA 박스 Xia (MAT_274)")
+    define("deck_said", "박스 계수", solver="dyna")
+    define("deck_file", "완충재", extension="k")
+    define("deck_bare", "사내 유전 표", extension="dat")
+    db.commit()
+
+    body = read(client, admin_headers)
+    solvers = body["solvers"]
+    # 기본 형식의 솔버는 아직 어느 목적에도 안 넣었어도 나온다.
+    assert {"CST Studio Suite", "Ansys Electronics Desktop", "HFSS", "Feko"} <= set(solvers)
+    assert len(solvers) == len(set(solvers)) and "ls dyna" not in solvers
+    assert {
+        key: fmt(body, key)["solver"]
+        for key in (
+            "deck_hfss",
+            "deck_same",
+            "deck_box",
+            "deck_said",
+            "deck_file",
+            "deck_bare",
+            "cst",
+        )
+    } == {
+        "deck_hfss": "HFSS",
+        "deck_same": "LS-DYNA",
+        "deck_box": "LS-DYNA",
+        "deck_said": "LS-DYNA",
+        "deck_file": "LS-DYNA",
+        # 모르면 미리 고르지 않는다. 목록에는 있다.
+        "deck_bare": "",
+        "cst": "CST Studio Suite",
+    }
+    assert "사내 유전 표" in solvers
+
+    # 정의의 이름을 바꾸거나 지우면 목록도 따라간다.
+    hfss.label = "HFSS 3D (유전)"
+    db.commit()
+    solvers = read(client, admin_headers)["solvers"]
+    assert "HFSS 3D" in solvers and "HFSS" not in solvers
+    body = classify(client, admin_headers, "deck_hfss", "hfss 3d", static="full")
+    assert fmt(body, "deck_hfss")["solver"] == "HFSS 3D"
+
+
 def test_목적을_더하고_새_솔버의_형식을_넣고_지운다(
     client: TestClient,
     db: Session,
