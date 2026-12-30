@@ -209,7 +209,7 @@ class Server(object):
             return answer
         if status == 401:
             raise Problem(
-                u"토큰이 유효하지 않습니다. MatNexus 의 「Ansys 연결」 에서 새로 발급하세요."
+                u"토큰이 유효하지 않습니다. MatNexus 의 「CAE 플러그인 › 토큰 발급」 에서 새로 발급하세요."
             )
         try:
             why = json.loads(answer)["error"]["message"]
@@ -1029,7 +1029,7 @@ def build_window(host, server):
                 page.Controls.Add(boxes[key], 1, at)
             boxes["token"].UseSystemPasswordChar = True
             page.Controls.Add(
-                label(u"「Ansys 연결」 화면에서 발급합니다. HyperMesh · Abaqus 와 함께 씁니다."), 1, 2
+                label(u"「CAE 플러그인 › 토큰 발급」 에서 받습니다. HyperMesh · Abaqus 와 함께 씁니다."), 1, 2
             )
             line = forms.FlowLayoutPanel()
             line.AutoSize = True

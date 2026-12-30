@@ -403,7 +403,7 @@ proc ::MatNexus::settings {} {
         grid $f.l$name -row $row -column 0 -sticky w -padx {0 8} -pady 4
         grid $f.$name -row $row -column 1 -sticky ew -pady 4
     }
-    ttk::label $f.hint -text "「HyperMesh 연결」 화면에서 발급합니다. Ansys · Abaqus 와 함께 씁니다."
+    ttk::label $f.hint -text "「CAE 플러그인 › 토큰 발급」 에서 받습니다. Ansys · Abaqus 와 함께 씁니다."
     grid $f.hint -row 2 -column 1 -sticky w
     set b [ttk::frame $f.b]
     ttk::button $b.report -text "문의용 기록 복사" -command {

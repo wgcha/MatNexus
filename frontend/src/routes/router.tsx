@@ -101,6 +101,7 @@ const EasyBasketsPage = lazy(() => import('@/modules/easy/EasyBasketsPage'))
 const EasyHyperMeshPage = lazy(() => import('@/modules/easy/EasyHyperMeshPage'))
 const EasyAnsysPage = lazy(() => import('@/modules/easy/EasyAnsysPage'))
 const EasyAbaqusPage = lazy(() => import('@/modules/easy/EasyAbaqusPage'))
+const PluginTokenPage = lazy(() => import('@/modules/easy/PluginTokenPage'))
 const PurposeSettingsPage = lazy(() => import('@/modules/easy/PurposeSettingsPage'))
 const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
@@ -191,6 +192,7 @@ export const router = createBrowserRouter([
           { path: 'easy/hypermesh', element: <EasyHyperMeshPage /> },
           { path: 'easy/ansys', element: <EasyAnsysPage /> },
           { path: 'easy/abaqus', element: <EasyAbaqusPage /> },
+          { path: 'easy/plugin-token', element: <PluginTokenPage /> },
           // 관리 모드 — 우리 부서가 받은 의뢰를 상태로 모아 본다.
           { path: 'manage/requests', element: <RequestInboxPage /> },
           // 일반 모드의 사용목적과, 형식마다 어느 목적의 카드인지(ADR 0108).

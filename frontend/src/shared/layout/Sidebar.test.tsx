@@ -148,9 +148,9 @@ describe('모드 스위치', () => {
 })
 
 describe('CAE 플러그인 메뉴', () => {
-  const PROGRAMS = ['HyperMesh', 'Ansys', 'Abaqus']
+  const PROGRAMS = ['토큰 발급', 'HyperMesh', 'Ansys', 'Abaqus']
 
-  it('접혀 있다가 누르면 세 프로그램이 나오고, 다시 누르면 접힌다', async () => {
+  it('접혀 있다가 누르면 토큰 발급과 세 프로그램이 나오고, 다시 누르면 접힌다', async () => {
     window.localStorage.clear()
     sidebar('/easy')
     const folder = await screen.findByRole('button', { name: 'CAE 플러그인' })
@@ -159,6 +159,7 @@ describe('CAE 플러그인 메뉴', () => {
 
     act(() => folder.click())
     expect(PROGRAMS.map((name) => screen.getByRole('link', { name }).getAttribute('href'))).toEqual([
+      '/easy/plugin-token',
       '/easy/hypermesh',
       '/easy/ansys',
       '/easy/abaqus',

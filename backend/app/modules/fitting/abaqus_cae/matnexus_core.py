@@ -235,7 +235,7 @@ class Server(object):
             return answer
         if status == 401:
             raise Problem(
-                u"The token is not valid. Issue a new one on the Abaqus page of the MatNexus web."
+                u"The token is not valid. Issue a new one on the CAE plug-in token page of the MatNexus web."
             )
         try:
             why = json.loads(answer)["error"]["message"]

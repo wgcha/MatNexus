@@ -27,6 +27,7 @@ import {
   GitCompare,
   History,
   Home,
+  KeyRound,
   Layers,
   Link2,
   ListTree,
@@ -580,6 +581,7 @@ export const EASY_GROUPS: NavMenu[] = [
         label: 'CAE 플러그인',
         icon: Plug,
         children: [
+          { label: '토큰 발급', icon: KeyRound, to: '/easy/plugin-token' },
           { label: 'HyperMesh', icon: Plug, to: '/easy/hypermesh' },
           { label: 'Ansys', icon: Plug, to: '/easy/ansys' },
           { label: 'Abaqus', icon: Plug, to: '/easy/abaqus' },

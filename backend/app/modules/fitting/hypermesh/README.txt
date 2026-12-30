@@ -7,7 +7,7 @@ MatNexus for HyperMesh (시험판)
   2. HyperMesh 에서 File > Extensions > Add Extension 으로 이 폴더를 고르고 스위치를 켭니다.
   3. 리본의 MatNexus > Materials 를 누릅니다.
      리본이 안 보이면 Tcl 스크립트 실행 메뉴로 matnexus.tcl 을 실행합니다. 같은 창이 열립니다.
-  4. 설정 창에 MatNexus 의 「HyperMesh 연결」 화면에서 발급한 토큰을 붙여 넣습니다.
+  4. 설정 창에 MatNexus 의 「CAE 플러그인 › 토큰 발급」 에서 받은 토큰을 붙여 넣습니다.
      이 PC 의 Ansys 나 Abaqus 에서 이미 넣었으면 묻지 않습니다.
 
 사용
