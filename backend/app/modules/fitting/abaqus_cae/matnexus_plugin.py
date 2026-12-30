@@ -118,7 +118,7 @@ class Settings(AFXDialog):
         self.server = AFXTextField(page, 50, say(u"Server address"), None, 0, AFXTEXTFIELD_STRING)
         self.server.setText(say(config["server"]))
         self.token = AFXTextField(page, 50, say(u"Token"), None, 0, AFXTEXTFIELD_STRING)
-        hint = u"Issue a token on the Abaqus page of the MatNexus web. HyperMesh and Ansys share it."
+        hint = u"Get a token from the MatNexus web (CAE plug-in token page). All plug-ins share it."
         if config["token"]:
             hint = u"A token is saved. Paste a new one only to replace it."
         FXLabel(page, say(hint))

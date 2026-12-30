@@ -243,7 +243,7 @@ proc ::MatNexus::fetch {path {body ""}} {
         }
     }
     if {$status == 200} {return $data}
-    if {$status == 401} {error "토큰이 유효하지 않습니다. MatNexus 의 「HyperMesh 연결」 에서 새로 발급하세요."}
+    if {$status == 401} {error "토큰이 유효하지 않습니다. MatNexus 의 「CAE 플러그인 › 토큰 발급」 에서 새로 발급하세요."}
     set why "HTTP $status"
     catch {
         set found [json [encoding convertfrom utf-8 $data]]
