@@ -24,7 +24,7 @@ Day 0 — 신규 서버 설치.
 
 사용:
   .\install.ps1 -AppPath 'C:\Server\MatNexus' -DbPassword '...'
-  .\install.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath 'C:\tmp\deploy_package.zip' `
+  .\install.ps1 -AppPath 'C:\Server\MatNexus' -ZipPath 'C:\tmp\deploy_package_v0.2.0.zip' `
                 -DbHost localhost -DbUser postgres -DbPassword '...'
 #>
 
