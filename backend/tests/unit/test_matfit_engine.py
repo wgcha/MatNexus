@@ -99,6 +99,48 @@ class Test시작값:
         assert three_point.estimate(down) == pytest.approx(three_point.estimate(setup()))
 
 
+def fast_curve(noise: float = 0.0) -> tuple[list[float], list[float]]:
+    """저장 빈도가 높은 기록 — 앞 30행이 0, 0 이고 변위가 0.001 mm 눈금이라 같은 값이
+    이어진다."""
+    x, y = (np.asarray(one) for one in bend_curve(points=4000))
+    rng = np.random.default_rng(0)
+    x = np.round((x + rng.normal(0, noise * 1e-6, x.size)) / 1e-6) * 1e-6
+    y = y + rng.normal(0, noise * 0.05, y.size)
+    return np.r_[np.zeros(30), x].tolist(), np.r_[np.zeros(30), y].tolist()
+
+
+class Test저장_빈도가_높은_기록:
+    """전에는 변위가 처음 멈춘 행에서 곡선을 잘랐다(2026-12-31, matfit PR 172)."""
+
+    @pytest.mark.parametrize("noise", [0.0, 1.0])
+    def test_앞이_0_이고_같은_변위가_이어져도_끝까지_쓴다(
+        self, tmp_path: Path, noise: float
+    ) -> None:
+        x, y = fast_curve(noise)
+        given = replace(setup(), deflection=x, force=y)
+        out = three_point.run(tmp_path / "w", given, Solver("mock"), every_s=0.1)
+        assert out.status == "passed", out.message
+        assert max(out.measured[0]) == pytest.approx(0.002, rel=0.01)
+        load = next(one for one in out.metrics if one["name"] == "max_load")
+        assert load["observed"] == pytest.approx(max(y), rel=0.005)
+
+    def test_가운데서_한_번_멈춰도_뒤를_버리지_않는다(self, tmp_path: Path) -> None:
+        """두 점의 변위가 같기만 해도 뒤가 말없이 잘려, 틀린 최대 하중으로 합격했다."""
+        x, y = bend_curve()
+        x[80] = x[79]
+        given = replace(setup(), deflection=x, force=y)
+        out = three_point.run(tmp_path / "w", given, Solver("mock"), every_s=0.1)
+        assert max(out.measured[0]) == pytest.approx(0.002, rel=0.01)
+        load = next(one for one in out.metrics if one["name"] == "max_load")
+        assert load["observed"] == pytest.approx(max(y), rel=0.005)
+
+    def test_잡음_한_점을_항복으로_읽지_않는다(self) -> None:
+        x, y = fast_curve(1.0)
+        noisy = three_point.estimate(replace(setup(), deflection=x, force=y))
+        clean = three_point.estimate(setup())
+        assert noisy["swift_n"] == pytest.approx(clean["swift_n"], rel=0.3)
+
+
 class Test가상_솔버로_끝까지:
     @pytest.mark.parametrize("law", ["swift", "hs"])
     def test_식과_표가_SI_로_나온다(self, tmp_path: Path, law: str) -> None:
