@@ -181,7 +181,7 @@ if ($interrupted) {
 # **멈추는 것은 교체 직전이다.** 여기서 멈추면 zip 이 없거나 wheel 이 빠진 채 실패했을
 # 때 서버가 내려간 채로 끝난다 — 「운영 폴더는 그대로입니다」 가 거짓이 된다. 돌고 있던
 # 것만 기억해 뒀다가 배포가 끝나면 그것만 다시 띄운다(일부러 멈춰 둔 서비스는 그대로).
-$serviceNames = @('MatNexusMcp', 'MatNexusWorker', 'MatNexus')   # 멈추는 차례 — MCP·워커부터
+$serviceNames = @('MatNexusInverse', 'MatNexusMcp', 'MatNexusWorker', 'MatNexus')   # 멈추는 차례 — MCP·워커부터
 $installedServices = @($serviceNames | Where-Object { Get-Service -Name $_ -ErrorAction SilentlyContinue })
 $runningServices = @($installedServices | Where-Object { (Get-Service -Name $_).Status -ne 'Stopped' })
 if ($runningServices.Count -gt 0) {
@@ -190,7 +190,7 @@ if ($runningServices.Count -gt 0) {
 
 function Start-KnownServices([string[]]$names) {
     # 서버부터, 워커·MCP 는 그 다음 — 등록된 것 가운데 돌고 있던 것만.
-    foreach ($name in @('MatNexus', 'MatNexusWorker', 'MatNexusMcp')) {
+    foreach ($name in @('MatNexus', 'MatNexusWorker', 'MatNexusMcp', 'MatNexusInverse')) {
         if ($names -notcontains $name) { continue }
         try {
             Start-Service -Name $name

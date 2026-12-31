@@ -2123,6 +2123,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/composite/inverse-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description 역공학 실행 목록. 최신이 위다.
+         */
+        get: operations["list_runs_api_composite_inverse_runs_get"];
+        put?: never;
+        /**
+         * Start
+         * @description 역공학을 줄에 세운다. 등록된 값은 서버가 모으고, 빠진 값만 받는다.
+         */
+        post: operations["start_api_composite_inverse_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/composite/inverse-runs/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readiness
+         * @description 이 시험에서 단추를 누를 수 있나 — 넣을 값과 출처, 모자란 값, 고를 식.
+         */
+        get: operations["readiness_api_composite_inverse_runs_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/composite/inverse-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One */
+        get: operations["get_one_api_composite_inverse_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/composite/inverse-runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description 멈춘다. 도는 중이면 지금 풀고 있는 해석을 끊고 멈춘다.
+         */
+        post: operations["cancel_api_composite_inverse_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fitting/block-definitions": {
         parameters: {
             query?: never;
@@ -17236,6 +17317,259 @@ export interface components {
             /** Web Url */
             web_url: string;
         };
+        /** InverseCoefficientOut */
+        InverseCoefficientOut: {
+            /** Dimension */
+            dimension: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Si Unit */
+            si_unit: string;
+            /** Value */
+            value: number;
+        };
+        /** InverseCurveOut */
+        InverseCurveOut: {
+            /** X */
+            x: number[];
+            /** Y */
+            y: number[];
+        };
+        /**
+         * InverseInputOut
+         * @description 해석에 넣을 값 하나와 그 출처.
+         */
+        InverseInputOut: {
+            /** Dimension */
+            dimension: string | null;
+            /** Kept In */
+            kept_in: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Si Unit */
+            si_unit: string;
+            /** Source */
+            source: string | null;
+            /** Value */
+            value: number | null;
+        };
+        /** InverseLawOut */
+        InverseLawOut: {
+            /** Evaluations */
+            evaluations: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** InverseMetricOut */
+        InverseMetricOut: {
+            /** Error Pct */
+            error_pct: number | null;
+            /** Name */
+            name: string;
+            /** Observed */
+            observed: number;
+            /** Si Unit */
+            si_unit: string;
+            /** Simulated */
+            simulated: number | null;
+        };
+        /**
+         * InverseReadinessOut
+         * @description 「역공학 처리」 단추가 물어보는 것 — 누를 수 있나, 무엇이 모자라나.
+         */
+        InverseReadinessOut: {
+            /** Active Run Id */
+            active_run_id: string | null;
+            /** Applies */
+            applies: boolean;
+            /** Inputs */
+            inputs: components["schemas"]["InverseInputOut"][];
+            /** Last Run Id */
+            last_run_id: string | null;
+            /** Law Reasons */
+            law_reasons: string[];
+            /** Laws */
+            laws: components["schemas"]["InverseLawOut"][];
+            /** Problem */
+            problem: string | null;
+            /** Simulated Solver */
+            simulated_solver: boolean;
+            /** Suggested Laws */
+            suggested_laws: string[];
+        };
+        /** InverseRunDetailOut */
+        InverseRunDetailOut: {
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Engine Commit */
+            engine_commit: string | null;
+            /** Engine Version */
+            engine_version: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Geometry Source */
+            geometry_source: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inputs */
+            inputs: components["schemas"]["InverseInputOut"][];
+            /** Jobs Done */
+            jobs_done: number;
+            /** Jobs Total */
+            jobs_total: number;
+            /** Law Reasons */
+            law_reasons: string[];
+            /** Law Source */
+            law_source: string;
+            /** Laws */
+            laws: string[];
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Message */
+            message: string | null;
+            /** Procedure */
+            procedure: string;
+            /** Result Id */
+            result_id: string | null;
+            /** Solver */
+            solver: string;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Test Code */
+            test_code: string;
+            /** Test Name */
+            test_name: string;
+            /**
+             * Test Run Id
+             * Format: uuid
+             */
+            test_run_id: string;
+            /** Trials */
+            trials: components["schemas"]["InverseTrialOut"][];
+        };
+        /** InverseRunOut */
+        InverseRunOut: {
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Geometry Source */
+            geometry_source: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Jobs Done */
+            jobs_done: number;
+            /** Jobs Total */
+            jobs_total: number;
+            /** Law Reasons */
+            law_reasons: string[];
+            /** Law Source */
+            law_source: string;
+            /** Laws */
+            laws: string[];
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Message */
+            message: string | null;
+            /** Procedure */
+            procedure: string;
+            /** Result Id */
+            result_id: string | null;
+            /** Solver */
+            solver: string;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Test Code */
+            test_code: string;
+            /** Test Name */
+            test_name: string;
+            /**
+             * Test Run Id
+             * Format: uuid
+             */
+            test_run_id: string;
+        };
+        /** InverseRunRequest */
+        InverseRunRequest: {
+            /** Inputs */
+            inputs?: {
+                [key: string]: number;
+            };
+            /** Law */
+            law?: ("swift" | "hs") | null;
+            /**
+             * Test Run Id
+             * Format: uuid
+             */
+            test_run_id: string;
+        };
+        /**
+         * InverseTrialOut
+         * @description 식 하나로 맞춘 결과.
+         */
+        InverseTrialOut: {
+            /** Coefficients */
+            coefficients: components["schemas"]["InverseCoefficientOut"][];
+            hardening: components["schemas"]["InverseCurveOut"];
+            /** Jobs Done */
+            jobs_done: number;
+            /** Law */
+            law: string;
+            measured: components["schemas"]["InverseCurveOut"];
+            /** Message */
+            message: string;
+            /** Metrics */
+            metrics: components["schemas"]["InverseMetricOut"][];
+            /** R2 */
+            r2: number | null;
+            simulated: components["schemas"]["InverseCurveOut"];
+            /** Status */
+            status: string;
+            /** Tested Strain */
+            tested_strain: number | null;
+        };
         /**
          * ItemAddRequest
          * @description 담기. **여럿을 한 번에** — 목록에서 골라 담는 일이라 한 건씩이면 왕복이 는다.
@@ -19277,6 +19611,17 @@ export interface components {
         Page_InboxItemOut_: {
             /** Items */
             items: components["schemas"]["InboxItemOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[InverseRunOut] */
+        Page_InverseRunOut_: {
+            /** Items */
+            items: components["schemas"]["InverseRunOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -29669,6 +30014,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommissionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_composite_inverse_runs_get: {
+        parameters: {
+            query?: {
+                /** @description `active` 면 도는 것 · 대기만 */
+                status?: string | null;
+                test_run_id?: string | null;
+                material_id?: string | null;
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_InverseRunOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_composite_inverse_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InverseRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseRunDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readiness_api_composite_inverse_runs_readiness_get: {
+        parameters: {
+            query: {
+                test_run_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseReadinessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_one_api_composite_inverse_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseRunDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_composite_inverse_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseRunDetailOut"];
                 };
             };
             /** @description Validation Error */

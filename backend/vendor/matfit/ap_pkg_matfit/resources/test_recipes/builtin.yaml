@@ -1,0 +1,48 @@
+# 기본 시험 레시피(계약 docs/contracts/stage25-recipe-library.md §2.1). 늘 v1이고 라이브러리 폴더로 복사하지 않는다.
+# 공개 저장소: 표준 지그 값과 대역 시험기만 쓰고, 사내 치수·경로를 넣지 않는다.
+# template = 만드는 법만(불러올 때 고른 시험기의 설정과 대체 파트 치수로 채운다. 빈 것 = 정할 것 없이 그 시험의 처음 치수) / body = 값이 다 있는 레시피
+schema: 1
+recipes:
+  - {recipe_id: comp_front, kind: rig, template: {load_type: compression, side: front}}
+  - {recipe_id: comp_rear, kind: rig, template: {load_type: compression, side: rear}}
+  - {recipe_id: bend_front, kind: rig, template: {load_type: bending, side: front}}
+  - {recipe_id: bend_rear, kind: rig, template: {load_type: bending, side: rear}}
+  - recipe_id: bend3_std
+    kind: bend
+    body:
+      test_id: "bending.3point@1"
+      jig_profile_id: "jig.3pt.std@1"
+      jig_overrides: []
+      mesh_id: aligned_hexa_v1
+      support_material: steel
+      punch_material: steel
+      conditions:
+        - {key: front, orientation: front}
+        - {key: rear, orientation: rear}
+  - recipe_id: tape_static_std
+    kind: tape
+    body:
+      jig:
+        dcb: {load_mode: block, block_length_mm: 20.0, block_height_mm: 12.0, pin_height_mm: 6.0, material: steel}
+        enf:
+          span_mm: 100.0
+          support_radius_mm: 5.0
+          load_radius_mm: 5.0
+          roller_length_mm: 30.0
+          specimen_offset_mm: 0.0
+          material: rigid
+        mesh: {size_x_mm: 1.0, size_y_mm: 2.0, arm_elements: 2}
+        friction_static: 0.0
+        friction_dynamic: null
+        friction_decay: 0.0
+        crack_friction: 0.0
+  - {recipe_id: tape_impact_std, kind: tape_impact, template: {}}
+  - {recipe_id: tape_shear_std, kind: tape_shear, template: {}}
+  - recipe_id: compression_std
+    kind: compression
+    body:
+      jig:
+        friction_static: 0.1
+        friction_dynamic: null
+        friction_decay: 0.0
+        mesh: {size_mm: 0.5}

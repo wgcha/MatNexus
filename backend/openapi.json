@@ -20242,6 +20242,788 @@
         "title": "IntegrationOut",
         "type": "object"
       },
+      "InverseCoefficientOut": {
+        "properties": {
+          "dimension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "si_unit": {
+            "title": "Si Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "si_unit",
+          "dimension"
+        ],
+        "title": "InverseCoefficientOut",
+        "type": "object"
+      },
+      "InverseCurveOut": {
+        "properties": {
+          "x": {
+            "items": {
+              "type": "number"
+            },
+            "title": "X",
+            "type": "array"
+          },
+          "y": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Y",
+            "type": "array"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "InverseCurveOut",
+        "type": "object"
+      },
+      "InverseInputOut": {
+        "description": "해석에 넣을 값 하나와 그 출처.",
+        "properties": {
+          "dimension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
+          "kept_in": {
+            "title": "Kept In",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "si_unit": {
+            "title": "Si Unit",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "si_unit",
+          "dimension",
+          "source",
+          "kept_in"
+        ],
+        "title": "InverseInputOut",
+        "type": "object"
+      },
+      "InverseLawOut": {
+        "properties": {
+          "evaluations": {
+            "title": "Evaluations",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "evaluations"
+        ],
+        "title": "InverseLawOut",
+        "type": "object"
+      },
+      "InverseMetricOut": {
+        "properties": {
+          "error_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Pct"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "number"
+          },
+          "si_unit": {
+            "title": "Si Unit",
+            "type": "string"
+          },
+          "simulated": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulated"
+          }
+        },
+        "required": [
+          "name",
+          "observed",
+          "simulated",
+          "si_unit",
+          "error_pct"
+        ],
+        "title": "InverseMetricOut",
+        "type": "object"
+      },
+      "InverseReadinessOut": {
+        "description": "「역공학 처리」 단추가 물어보는 것 — 누를 수 있나, 무엇이 모자라나.",
+        "properties": {
+          "active_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Run Id"
+          },
+          "applies": {
+            "title": "Applies",
+            "type": "boolean"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/InverseInputOut"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "last_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run Id"
+          },
+          "law_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Law Reasons",
+            "type": "array"
+          },
+          "laws": {
+            "items": {
+              "$ref": "#/components/schemas/InverseLawOut"
+            },
+            "title": "Laws",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "simulated_solver": {
+            "title": "Simulated Solver",
+            "type": "boolean"
+          },
+          "suggested_laws": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested Laws",
+            "type": "array"
+          }
+        },
+        "required": [
+          "applies",
+          "problem",
+          "inputs",
+          "laws",
+          "suggested_laws",
+          "law_reasons",
+          "simulated_solver",
+          "active_run_id",
+          "last_run_id"
+        ],
+        "title": "InverseReadinessOut",
+        "type": "object"
+      },
+      "InverseRunDetailOut": {
+        "properties": {
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "engine_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Commit"
+          },
+          "engine_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Version"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "geometry_source": {
+            "title": "Geometry Source",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/InverseInputOut"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "jobs_done": {
+            "title": "Jobs Done",
+            "type": "integer"
+          },
+          "jobs_total": {
+            "title": "Jobs Total",
+            "type": "integer"
+          },
+          "law_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Law Reasons",
+            "type": "array"
+          },
+          "law_source": {
+            "title": "Law Source",
+            "type": "string"
+          },
+          "laws": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Laws",
+            "type": "array"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "procedure": {
+            "title": "Procedure",
+            "type": "string"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Id"
+          },
+          "solver": {
+            "title": "Solver",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_code": {
+            "title": "Test Code",
+            "type": "string"
+          },
+          "test_name": {
+            "title": "Test Name",
+            "type": "string"
+          },
+          "test_run_id": {
+            "format": "uuid",
+            "title": "Test Run Id",
+            "type": "string"
+          },
+          "trials": {
+            "items": {
+              "$ref": "#/components/schemas/InverseTrialOut"
+            },
+            "title": "Trials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "test_run_id",
+          "test_name",
+          "test_code",
+          "material_id",
+          "material_name",
+          "geometry_source",
+          "procedure",
+          "laws",
+          "law_source",
+          "law_reasons",
+          "solver",
+          "jobs_done",
+          "jobs_total",
+          "cancel_requested",
+          "message",
+          "result_id",
+          "created_by",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "inputs",
+          "engine_version",
+          "engine_commit",
+          "trials",
+          "can_cancel"
+        ],
+        "title": "InverseRunDetailOut",
+        "type": "object"
+      },
+      "InverseRunOut": {
+        "properties": {
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "geometry_source": {
+            "title": "Geometry Source",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "jobs_done": {
+            "title": "Jobs Done",
+            "type": "integer"
+          },
+          "jobs_total": {
+            "title": "Jobs Total",
+            "type": "integer"
+          },
+          "law_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Law Reasons",
+            "type": "array"
+          },
+          "law_source": {
+            "title": "Law Source",
+            "type": "string"
+          },
+          "laws": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Laws",
+            "type": "array"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "procedure": {
+            "title": "Procedure",
+            "type": "string"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Id"
+          },
+          "solver": {
+            "title": "Solver",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_code": {
+            "title": "Test Code",
+            "type": "string"
+          },
+          "test_name": {
+            "title": "Test Name",
+            "type": "string"
+          },
+          "test_run_id": {
+            "format": "uuid",
+            "title": "Test Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "test_run_id",
+          "test_name",
+          "test_code",
+          "material_id",
+          "material_name",
+          "geometry_source",
+          "procedure",
+          "laws",
+          "law_source",
+          "law_reasons",
+          "solver",
+          "jobs_done",
+          "jobs_total",
+          "cancel_requested",
+          "message",
+          "result_id",
+          "created_by",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "InverseRunOut",
+        "type": "object"
+      },
+      "InverseRunRequest": {
+        "properties": {
+          "inputs": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "law": {
+            "anyOf": [
+              {
+                "enum": [
+                  "swift",
+                  "hs"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Law"
+          },
+          "test_run_id": {
+            "format": "uuid",
+            "title": "Test Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_run_id"
+        ],
+        "title": "InverseRunRequest",
+        "type": "object"
+      },
+      "InverseTrialOut": {
+        "description": "식 하나로 맞춘 결과.",
+        "properties": {
+          "coefficients": {
+            "items": {
+              "$ref": "#/components/schemas/InverseCoefficientOut"
+            },
+            "title": "Coefficients",
+            "type": "array"
+          },
+          "hardening": {
+            "$ref": "#/components/schemas/InverseCurveOut"
+          },
+          "jobs_done": {
+            "title": "Jobs Done",
+            "type": "integer"
+          },
+          "law": {
+            "title": "Law",
+            "type": "string"
+          },
+          "measured": {
+            "$ref": "#/components/schemas/InverseCurveOut"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/InverseMetricOut"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "simulated": {
+            "$ref": "#/components/schemas/InverseCurveOut"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tested_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested Strain"
+          }
+        },
+        "required": [
+          "law",
+          "status",
+          "message",
+          "jobs_done",
+          "coefficients",
+          "metrics",
+          "r2",
+          "tested_strain",
+          "measured",
+          "simulated",
+          "hardening"
+        ],
+        "title": "InverseTrialOut",
+        "type": "object"
+      },
       "ItemAddRequest": {
         "description": "담기. **여럿을 한 번에** — 목록에서 골라 담는 일이라 한 건씩이면 왕복이 는다.",
         "properties": {
@@ -25791,6 +26573,37 @@
           "offset"
         ],
         "title": "Page[InboxItemOut]",
+        "type": "object"
+      },
+      "Page_InverseRunOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InverseRunOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[InverseRunOut]",
         "type": "object"
       },
       "Page_MaterialOut_": {
@@ -49236,6 +50049,291 @@
         "summary": "Attach Sample",
         "tags": [
           "commissions"
+        ]
+      }
+    },
+    "/api/composite/inverse-runs": {
+      "get": {
+        "description": "역공학 실행 목록. 최신이 위다.",
+        "operationId": "list_runs_api_composite_inverse_runs_get",
+        "parameters": [
+          {
+            "description": "`active` 면 도는 것 · 대기만",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`active` 면 도는 것 · 대기만",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "test_run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Test Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Material Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_InverseRunOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "composite"
+        ]
+      },
+      "post": {
+        "description": "역공학을 줄에 세운다. 등록된 값은 서버가 모으고, 빠진 값만 받는다.",
+        "operationId": "start_api_composite_inverse_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InverseRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseRunDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start",
+        "tags": [
+          "composite"
+        ]
+      }
+    },
+    "/api/composite/inverse-runs/readiness": {
+      "get": {
+        "description": "이 시험에서 단추를 누를 수 있나 — 넣을 값과 출처, 모자란 값, 고를 식.",
+        "operationId": "readiness_api_composite_inverse_runs_readiness_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "test_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Test Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseReadinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Readiness",
+        "tags": [
+          "composite"
+        ]
+      }
+    },
+    "/api/composite/inverse-runs/{run_id}": {
+      "get": {
+        "operationId": "get_one_api_composite_inverse_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseRunDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get One",
+        "tags": [
+          "composite"
+        ]
+      }
+    },
+    "/api/composite/inverse-runs/{run_id}/cancel": {
+      "post": {
+        "description": "멈춘다. 도는 중이면 지금 풀고 있는 해석을 끊고 멈춘다.",
+        "operationId": "cancel_api_composite_inverse_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseRunDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "composite"
         ]
       }
     },

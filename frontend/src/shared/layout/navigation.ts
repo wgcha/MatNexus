@@ -272,9 +272,8 @@ export const NAV_GROUPS: NavGroup[] = [
         label: '역공학 실행',
         icon: Sigma,
         to: '/composite/inverse',
-        pending: true,
         phase: '2단계',
-        summary: '시험 집합 → 층 물성 추정. 자유·고정 파라미터, 적합도, 잔차 곡선.',
+        summary: '굽힘시험에서 시작한 역공학의 진행 상태와 하중-처짐 비교. 층 물성 추정은 다음.',
       },
       {
         // **측정값과 다른 칸이다**(ADR 0026 D3). 어느 실행에서, 무엇을 고정하고,

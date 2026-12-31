@@ -63,6 +63,11 @@ plugins = []
 # 서드파티 스텁이 없는 것만 개별 예외로 둔다. 전역 ignore는 두지 않는다.
 
 [[tool.mypy.overrides]]
+# matfit 사본(`backend/vendor/matfit`) — 역공학 워커만 실행 중에 붙인다.
+module = ["ap_pkg_matfit.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = ["uvicorn.*"]
 ignore_missing_imports = true
 

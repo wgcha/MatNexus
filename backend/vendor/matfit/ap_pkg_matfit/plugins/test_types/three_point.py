@@ -1,0 +1,79 @@
+"""3점 굽힘 시험 정의 `bending.3point@1`."""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+
+from ap_pkg_matfit.domain.curves import FailureRule, FlexureGeometry
+from ap_pkg_matfit.domain.errors import ErrorCode, Issue, MatfitError
+from ap_pkg_matfit.domain.specimens import CaseSpec
+from ap_pkg_matfit.domain.test_kinds import THREE_POINT
+from ap_pkg_matfit.domain.tests import (
+    STANDARD_BENDING_GAP_MM, ChannelRequest, JigProfile, LoadSpec, MetricProfile, OutputRequest,
+    TestSetup, apply_jig_overrides, load_dt2ms, validate_case,
+)
+
+JIG_PROFILES: Mapping[str, JigProfile] = MappingProxyType({
+    "jig.3pt.std@1": JigProfile(
+        profile_id="jig.3pt.std@1", kind="three_point",
+        support_radius_mm=1.0, support_span_mm=10.0, punch_radius_mm=1.0,
+        initial_gap_mm=0.01,
+    ),
+})
+
+_KIND = THREE_POINT.jig_kind
+_LOAD_KEYS = ("velocity", "end_time")
+_CHANNELS = ("punch_force", "punch_displacement")
+_METRICS = ("stiffness", "max_load", "failure_energy", "failure_stress", "failure_displacement")
+_SAMPLES = 1000  # 출력 샘플 수: sampling_dt = end_time / _SAMPLES
+
+
+def _jig(case: CaseSpec) -> tuple[JigProfile | None, tuple[Issue, ...]]:
+    """프로필 지그 + 케이스 덮어쓰기. 프로필이 없거나 종류가 다르면 (None, ())."""
+    base = JIG_PROFILES.get(case.jig_profile_id)
+    if base is None or base.kind != _KIND:
+        return None, ()
+    return apply_jig_overrides(base, case.jig_overrides)
+
+
+def _opt(v: float | None) -> float | None:
+    return None if v is None else float(v)
+
+
+class ThreePointBending:
+    kind = THREE_POINT  # 시험 종류 설명서(domain/test_kinds.py)
+    test_ref = THREE_POINT.test_id
+    jig_profiles = JIG_PROFILES  # 지그 프로필(0 = 프로필 기본값 안내 등 표시용 읽기)
+
+    def validate(self, case: CaseSpec) -> Sequence[Issue]:
+        issues = list(validate_case(case, test_ref=self.test_ref, profiles=JIG_PROFILES, kind=_KIND,
+                                    load_keys=_LOAD_KEYS, required_gap_mm=STANDARD_BENDING_GAP_MM))
+        issues += _jig(case)[1]
+        if case.impactor is not None:
+            issues.append(Issue(ErrorCode.INVALID_INPUT, "impactor", "충격체는 impact.compact@1에서만 쓸 수 있다"))
+        return tuple(issues)
+
+    def setup(self, case: CaseSpec) -> TestSetup:
+        issues = self.validate(case)
+        if issues:
+            raise MatfitError(ErrorCode.INVALID_INPUT, f"케이스 {case.case_id} 검사 실패", issues=tuple(issues))
+        jig = _jig(case)[0]
+        assert jig is not None
+        load = dict(case.load)
+        end = float(load["end_time"])
+        return TestSetup(
+            test_id=self.test_ref, case_id=case.case_id, jig=jig,
+            load=LoadSpec("prescribed_velocity", float(load["velocity"]), end, dt2ms_s=load_dt2ms(load)),
+            output_request=OutputRequest(tuple(ChannelRequest(n, end / _SAMPLES) for n in _CHANNELS)),
+            orientation=case.orientation,
+            flexure=FlexureGeometry(span_mm=jig.support_span_mm, width_mm=0.0, thickness_mm=0.0),
+            bend_line=case.bend_line, span_offset_mm=float(case.span_offset_mm),
+            support_material=case.support_material, punch_material=case.punch_material,
+            friction_static=float(case.friction_static), friction_dynamic=_opt(case.friction_dynamic),
+            friction_decay=float(case.friction_decay),
+        )
+
+    def profile(self, case: CaseSpec) -> MetricProfile:
+        return MetricProfile(test_id=self.test_ref, curve="force_displacement",
+                             curves=("force_displacement",), metrics=_METRICS,
+                             failure_rule=FailureRule())

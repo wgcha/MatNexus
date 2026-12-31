@@ -1,0 +1,11 @@
+{
+  "repository": "wgcha/pkg_matfit",
+  "commit": "eb0772303fd0987ea2fd589d2cd51568494ce717",
+  "version": "0.5.0",
+  "left_out": [
+    "ui",
+    "resources/icons",
+    "resources/help"
+  ],
+  "fingerprint": "39a3c31b17719de1d8524003b644bed9bcdb83eb9f8e1b6f851a257b52d94a5c"
+}

@@ -26,6 +26,10 @@ NSSM(bin\nssm.exe, 2.24, 퍼블릭 도메인)이 python.exe 를 감싼다. 폐�
     MatNexus         backend\run.py          (API + 화면)
     MatNexusWorker   backend\run_worker.py   (작업 큐 — 파싱·처리·알림)
     MatNexusMcp      mcp_server\server.py    (AI 연결 — 다른 가상환경 `_venvs\mcp_server`)
+    MatNexusInverse  backend\run_inverse_worker.py   (역공학 처리 — LS-DYNA 해석)
+
+MatNexusInverse 는 `backend\.env` 에 `INVERSE_SOLVER=lsdyna` 가 있을 때만 등록한다. 해석
+프로그램이 없는 서버에서는 할 일이 없는 서비스다. 켠 뒤 `-Action Install` 을 한 번 더 돌린다.
 
 MCP 는 창 방식(`run_mcp.ps1`)이 읽어 주던 `backend\.env` 의 PORT·MCP_PORT·MCP_HOST·
 MCP_ALLOWED_HOSTS 를 `server.py` 가 직접 읽는다(환경변수가 비어 있을 때만) — 등록할 때
@@ -120,6 +124,15 @@ if (-not $NoMcp) {
 
 function Get-ServiceOrNull([string]$name) {
     return Get-Service -Name $name -ErrorAction SilentlyContinue
+}
+
+# 해석이 켜진 서버이거나 이미 등록돼 있으면 목록에 넣는다 — 껐어도 멈추고 뺄 수는 있어야 한다.
+$envFile = Join-Path $backend '.env'
+$inverseOn = (Test-Path $envFile) -and [bool](Select-String -Path $envFile -Pattern '^\s*INVERSE_SOLVER\s*=\s*["'']?lsdyna\b' -Quiet)
+if ($inverseOn -or (Get-ServiceOrNull 'MatNexusInverse')) {
+    $services += @{ Name = 'MatNexusInverse'; Display = 'MatNexus Inverse'; Script = 'run_inverse_worker.py'; Log = 'service-inverse.log'
+                    Python = $venvPython; Dir = $backend
+                    Description = 'MatNexus 역공학 워커 — 굽힘시험의 LS-DYNA 해석' }
 }
 
 function Assert-Admin {
