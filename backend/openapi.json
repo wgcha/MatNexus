@@ -18590,9 +18590,25 @@
             "title": "Name",
             "type": "string"
           },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
           "type": {
             "title": "Type",
             "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
           }
         },
         "required": [
@@ -18697,6 +18713,22 @@
             },
             "title": "Requires Channels",
             "type": "array"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
+          },
+          "version": {
+            "default": "1",
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
@@ -20240,6 +20272,440 @@
           "updated_at"
         ],
         "title": "IntegrationOut",
+        "type": "object"
+      },
+      "InverseCardOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "InverseCardOut",
+        "type": "object"
+      },
+      "InverseFixedOut": {
+        "description": "맞추지 않고 정해 둔 것 하나와 그 출처.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "si_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Si Unit"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "label",
+          "source"
+        ],
+        "title": "InverseFixedOut",
+        "type": "object"
+      },
+      "InverseLayerOut": {
+        "description": "구성의 층 하나. 지금 절차는 한 층(시편 전체)뿐이다 — 오픈셀처럼 층이 여럿인 구성이 오면\n같은 칸에 층마다 한 줄이 선다(ADR 0026).",
+        "properties": {
+          "estimated": {
+            "default": true,
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "thickness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness"
+          }
+        },
+        "required": [
+          "position",
+          "material_id",
+          "material_name"
+        ],
+        "title": "InverseLayerOut",
+        "type": "object"
+      },
+      "InverseRunOut": {
+        "description": "역공학 실행 하나 — 하중-처짐 비교와 소성 표까지.",
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditAccessOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/InverseCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/InverseFixedOut"
+            },
+            "title": "Fixed",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/InverseLayerOut"
+            },
+            "title": "Layers",
+            "type": "array"
+          },
+          "makes_card": {
+            "default": false,
+            "title": "Makes Card",
+            "type": "boolean"
+          },
+          "makes_values": {
+            "items": {
+              "$ref": "#/components/schemas/GroupingProducedOut"
+            },
+            "title": "Makes Values",
+            "type": "array"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "plugin_id": {
+            "title": "Plugin Id",
+            "type": "string"
+          },
+          "procedure": {
+            "title": "Procedure",
+            "type": "string"
+          },
+          "test_count": {
+            "title": "Test Count",
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Values",
+            "type": "object"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "material_id",
+          "material_name",
+          "procedure",
+          "label",
+          "test_count",
+          "layers",
+          "fixed",
+          "values",
+          "warning_count",
+          "cards",
+          "created_at",
+          "plugin_id",
+          "options",
+          "members",
+          "makes_values",
+          "detail",
+          "warnings"
+        ],
+        "title": "InverseRunOut",
+        "type": "object"
+      },
+      "InverseRunPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InverseRunRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "InverseRunPage",
+        "type": "object"
+      },
+      "InverseRunRow": {
+        "description": "역공학 실행 한 줄 — 목록용. **곡선은 안 싣는다**(시편마다 수백 점).",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/InverseCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/InverseFixedOut"
+            },
+            "title": "Fixed",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/InverseLayerOut"
+            },
+            "title": "Layers",
+            "type": "array"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "procedure": {
+            "title": "Procedure",
+            "type": "string"
+          },
+          "test_count": {
+            "title": "Test Count",
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Values",
+            "type": "object"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "material_id",
+          "material_name",
+          "procedure",
+          "label",
+          "test_count",
+          "layers",
+          "fixed",
+          "values",
+          "warning_count",
+          "cards",
+          "created_at"
+        ],
+        "title": "InverseRunRow",
         "type": "object"
       },
       "ItemAddRequest": {
@@ -53608,9 +54074,132 @@
         ]
       }
     },
+    "/api/groups/inverse": {
+      "get": {
+        "description": "역공학 실행 목록 — **재료를 가로질러** 최근 것부터(ADR 0026 의 `InverseRun`).",
+        "operationId": "list_inverse_api_groups_inverse_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Material Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseRunPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Inverse",
+        "tags": [
+          "grouping"
+        ]
+      }
+    },
+    "/api/groups/inverse/{group_id}": {
+      "get": {
+        "description": "역공학 실행 하나.",
+        "operationId": "read_inverse_api_groups_inverse__group_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InverseRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Inverse",
+        "tags": [
+          "grouping"
+        ]
+      }
+    },
     "/api/groups/kinds": {
       "get": {
-        "description": "고를 수 있는 묶음. **레지스트리가 정한다.**\n\n화면이 목록을 적어 두면 새 물성을 붙일 때 화면도 고쳐야 한다 — 그게 확장이\n아닌 상태다(D7).\n\n## `applies_to` 는 **풀어서** 준다\n\n선언에 적힌 키(`dma_sweep`)가 아니라 **지금 이 DB 에서 그 방법을 쓸 수 있는\n시험 종류 전부**를 돌려준다. 부서가 만든 DMA 종류는 키가 다르지만 저장·손실\n탄성률을 그대로 재므로 조건을 만족한다 — 화면은 이 목록으로 후보를 거르므로,\n선언 그대로 주면 그 종류의 시험이 후보에서 조용히 사라진다.",
+        "description": "고를 수 있는 묶음. **레지스트리가 정한다.**\n\n화면이 목록을 적어 두면 새 물성을 붙일 때 화면도 고쳐야 한다 — 그게 확장이\n아닌 상태다(D7).\n\n## `applies_to` 는 **풀어서** 준다\n\n선언에 적힌 키(`dma_sweep`)가 아니라 **지금 이 DB 에서 그 방법을 쓸 수 있는\n시험 종류 전부**를 돌려준다. 부서가 만든 DMA 종류는 키가 다르지만 저장·손실\n탄성률을 그대로 재므로 조건을 만족한다 — 화면은 이 목록으로 후보를 거르므로,\n선언 그대로 주면 그 종류의 시험이 후보에서 조용히 사라진다.\n\n## 역공학 절차는 `place=inverse` 로 묻는다\n\n재료 화면의 처리는 손계산 수준까지다(2026-12-31). 계산 모델을 맞춰 추정하는 절차는 복합\n물성 「역공학 실행」 에서만 돌리므로, 안 물으면 목록에 없다.",
         "operationId": "list_kinds_api_groups_kinds_get",
         "parameters": [
           {
@@ -53627,6 +54216,20 @@
                 }
               ],
               "title": "Applies To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "place",
+            "required": false,
+            "schema": {
+              "default": "material",
+              "enum": [
+                "material",
+                "inverse"
+              ],
+              "title": "Place",
+              "type": "string"
             }
           }
         ],
@@ -53664,7 +54267,7 @@
     },
     "/api/groups/materials/{material_id}": {
       "get": {
-        "description": "그 재료의 묶음. 최근 것부터.",
+        "description": "그 재료의 묶음. 최근 것부터. **역공학 실행은 빠진다** — 추정값이 재료의 물성 표에 잰\n값과 나란히 서면 안 된다(ADR 0026 D3). 그것은 `/groups/inverse` 가 준다.",
         "operationId": "list_for_material_api_groups_materials__material_id__get",
         "parameters": [
           {

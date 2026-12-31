@@ -51,6 +51,9 @@ def _load() -> None:
     from matcore.export import radioss as _radioss  # noqa: F401
     from matcore.groups import prony as _prony  # noqa: F401
     from matcore.groups import rate as _rate  # noqa: F401
+    from matcore.inverse import load_builtin as load_inverse
+
+    load_inverse()
 
     extensions.load(EXTENSIONS)
 

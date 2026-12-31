@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import importlib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -35,7 +34,7 @@ from app.modules.vocabulary.definitions import (
 )
 from app.modules.vocabulary.models import Vocabulary, VocabularyTerm
 from app.shared import ingest
-from matcore import extensions
+from matcore.inverse import bend3_plastic
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -863,18 +862,17 @@ class TestChain:
         assert "*MAT_LOW_DENSITY_FOAM" in deck.text
 
 
-class TestPlastic:
-    def test_3점_굽힘에서_소성_표_카드와_DYNA_덱까지(
-        self, client: TestClient, db: Session, admin_headers: dict[str, str], seeded: None
-    ) -> None:
-        """2026-12-30 — 확장의 「3점 굽힘 탄소성」 이 중심 코드 없이 카드 · 덱까지 간다. 화면이
-        보내는 대로 숫자 칸은 글자다. 시편 하나로도 된다."""
-        plastic = importlib.import_module(f"{extensions.PACKAGE}.flexural.plastic")
-        law = plastic.Law(
-            np.array([90e6, 0.002, 0.06]), np.array([50e6, 20e6, 40.0, 0.8]), 0.4
-        )
-        beam = plastic.section(law, E_FLEX, 0.3, 0.010, 0.004, wide=False, top=0.3)
-        drop, load = plastic.load_deflection(
+INVERSE = "bending.3point.plastic"
+
+
+class TestInverse:
+    """3점 굽힘 탄소성 — 복합 물성의 역공학으로 돈다(2026-12-31)."""
+
+    def _run(
+        self, client: TestClient, db: Session, headers: dict[str, str], law: bend3_plastic.Law
+    ) -> str:
+        beam = bend3_plastic.section(law, E_FLEX, 0.3, 0.010, 0.004, wide=False, top=0.3)
+        drop, load = bend3_plastic.load_deflection(
             beam,
             0.064,
             thickness=0.004,
@@ -886,11 +884,11 @@ class TestPlastic:
             for f, d in zip(np.interp(travel, drop, load), travel, strict=True)
         )
         head = '"Standard force","Standard travel","Deflection"\n"N","mm","mm"\n'
-        _import(client, admin_headers, "iso_178")
+        _import(client, headers, "iso_178")
         (run_id,) = _runs(
             client,
             db,
-            admin_headers,
+            headers,
             standard="ISO 178 (플라스틱 3점 굽힘)",
             test_type="flexural",
             filename="bend.tra",
@@ -899,7 +897,7 @@ class TestPlastic:
         )
         _process(
             client,
-            admin_headers,
+            headers,
             run_id,
             [
                 {
@@ -912,31 +910,48 @@ class TestPlastic:
                 }
             ],
         )
-        group = client.post(
+        return run_id
+
+    def test_실행하고_추정_물성을_보고_카드_덱까지(
+        self, client: TestClient, db: Session, admin_headers: dict[str, str], seeded: None
+    ) -> None:
+        """화면이 보내는 대로 숫자 칸은 글자다. 시편 하나로도 된다."""
+        law = bend3_plastic.Law(
+            np.array([90e6, 0.002, 0.06]), np.array([50e6, 20e6, 40.0, 0.8]), 0.4
+        )
+        run_id = self._run(client, db, admin_headers, law)
+        options = {"section_state": "beam", "extrapolate_to": "0.5", "youngs_modulus_gpa": ""}
+        # 처짐을 무엇으로 쟀는지 안 적으면 막는다.
+        blind = client.post(
+            "/api/groups",
+            json={"plugin_id": INVERSE, "run_ids": [run_id], "options": options},
+            headers=admin_headers,
+        )
+        assert blind.status_code == 422 and "크로스헤드" in blind.text
+        made = client.post(
             "/api/groups",
             json={
-                "plugin_id": "flexural.elastoplastic",
+                "plugin_id": INVERSE,
                 "run_ids": [run_id],
-                "options": {
-                    "section_state": "beam",
-                    "swift_weight": "",
-                    "extrapolate_to": "0.5",
-                    "youngs_modulus_gpa": "",
-                    "support_radius_mm": "0",
-                },
+                "options": {**options, "deflection_by": "deflectometer"},
             },
             headers=admin_headers,
         )
-        assert group.status_code == 201, group.text
-        found = group.json()["values"]
+        assert made.status_code == 201, made.text
+        found = made.json()["values"]
         assert found["youngs_modulus_fit"] == pytest.approx(E_FLEX, rel=0.02)
-        assert found["yield_stress_fit"] == pytest.approx(
-            float(law.stress(np.array([0.002]))[0]), rel=0.03
-        )
+        material_id = made.json()["material_id"]
+
+        # **재료 화면에는 안 선다** — 추정값이 잰 값과 나란히 서면 안 된다.
+        of_material = client.get(
+            f"/api/groups/materials/{material_id}", headers=admin_headers
+        ).json()
+        assert of_material == []
+
         card = client.post(
             "/api/fitting/cards/from-group",
             json={
-                "group_result_id": group.json()["id"],
+                "group_result_id": made.json()["id"],
                 "label": "굽힘 탄소성",
                 "poisson_ratio": 0.35,
                 "density": 1200.0,
@@ -945,13 +960,35 @@ class TestPlastic:
         )
         assert card.status_code == 201, card.text
         blocks = card.json()["blocks"]
-        assert blocks["elastic"]["values"]["youngs_modulus_source"] == "equivalent:3점 굽힘"
-        table = blocks["table"]["rows"]
+        assert any("검증 전" in one for one in blocks["table"]["notes"])
+
+        page = client.get("/api/groups/inverse", headers=admin_headers).json()
+        assert page["total"] == 1
+        (row,) = page["items"]
+        assert row["procedure"] == f"{INVERSE}@1"
+        assert "확인 전" in row["verification"]
+        assert [one["material_id"] for one in row["layers"]] == [material_id]
+        assert row["layers"][0]["thickness"] == pytest.approx(0.004)
+        assert {one["label"] for one in row["fixed"]} == {"처짐 측정", "단면 가정", "푸아송비"}
+        assert [one["id"] for one in row["cards"]] == [card.json()["id"]]
+        assert "detail" not in row
+        other = client.get(
+            "/api/groups/inverse",
+            params={"material_id": str(uuid.uuid4())},
+            headers=admin_headers,
+        ).json()
+        assert other["items"] == []
+
+        one = client.get(f"/api/groups/inverse/{row['id']}", headers=admin_headers).json()
+        curve = one["detail"]["members"][0]
+        assert len(curve["deflection"]) == len(curve["force"]) == len(curve["force_fitted"])
+        table = one["detail"]["rows"]
         at = found["plastic_strain_max"] / 2
         read = np.interp(
             at, [r["plastic_strain"] for r in table], [r["true_stress"] for r in table]
         )
         assert read == pytest.approx(float(law.stress(np.array([at]))[0]), rel=0.03)
+
         deck = client.get(
             f"/api/fitting/cards/{card.json()['id']}/export",
             params={"format": "dyna", "units": "si"},
@@ -960,3 +997,25 @@ class TestPlastic:
         assert deck.status_code == 200, deck.text
         assert "*MAT_PIECEWISE_LINEAR_PLASTICITY" in deck.text and "*DEFINE_CURVE" in deck.text
         assert "외삽 구간은 시험으로" in deck.text
+
+    def test_재료_화면의_묶음_목록에는_없고_역공학에만_있다(
+        self, client: TestClient, admin_headers: dict[str, str], seeded: None
+    ) -> None:
+        plain = client.get("/api/groups/kinds", headers=admin_headers).json()
+        assert INVERSE not in {one["id"] for one in plain}
+        # 손계산 수준의 굽힘(등가 탄성률)은 재료 쪽에 그대로 남는다.
+        assert "flexural.equivalent" in {one["id"] for one in plain}
+        (spec,) = client.get(
+            "/api/groups/kinds", params={"place": "inverse"}, headers=admin_headers
+        ).json()
+        assert spec["id"] == INVERSE and spec["makes_card"]
+        assert next(one for one in spec["params"] if one["name"] == "deflection_by")[
+            "required"
+        ]
+
+    def test_없는_실행은_404(
+        self, client: TestClient, admin_headers: dict[str, str], seeded: None
+    ) -> None:
+        gone = client.get(f"/api/groups/inverse/{uuid.uuid4()}", headers=admin_headers)
+        assert gone.status_code == 404
+        assert gone.json()["error"]["code"] == "MNX-GROUPING-0018"

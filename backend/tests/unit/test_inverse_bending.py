@@ -1,4 +1,4 @@
-"""3점 굽힘 탄소성(확장 `flexural.elastoplastic`, 2026-12-30).
+"""3점 굽힘 탄소성(역공학 절차 `bending.3point.plastic`, 2026-12-30).
 
 **답을 아는 곡선으로 되돌아오는지**와, 그 곡선을 만든 식 자체가 맞는지를 따로 본다 — 같은
 식으로 만들고 같은 식으로 풀면 식이 틀려도 통과한다(탄성 구간을 한 칸으로 적분해 처음 기울기가
@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-import importlib
+import ast
+import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +19,12 @@ import pytest
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
-from matcore import cards, extensions
+from matcore import cards
 from matcore.groups import GroupError, GroupOutcome, Member, run_group
+from matcore.inverse import bend3_plastic as plastic
+from matcore.inverse import bending
 
-extensions.load(Path(__file__).resolve().parents[2] / "extensions")
 cards.load_builtin()
-
-plastic = importlib.import_module(f"{extensions.PACKAGE}.flexural.plastic")
 
 E = 200e9
 SPAN = 0.030
@@ -38,27 +39,14 @@ LAW = plastic.Law(
     alpha=0.5,
 )
 
-#: CalculiX 2.24, C3D8I 두께 방향 10칸, 평면응력, 롤러 반지름 2 mm(누르개 · 받침), 마찰 없음,
-#: 큰 변형. 위 치수 · 경화식 그대로다. (처짐 mm, 하중 N)
-FINITE_ELEMENT = (
-    (0.0500, 48.65),
-    (0.0875, 86.21),
-    (0.1438, 142.60),
-    (0.2281, 213.29),
-    (0.3281, 247.72),
-    (0.4281, 264.30),
-    (0.6281, 284.76),
-    (0.8281, 300.13),
-    (1.0281, 311.18),
-    (1.4281, 328.89),
-    (1.8281, 343.27),
-    (2.2281, 353.60),
-    (2.6281, 362.86),
-    (3.0281, 369.58),
-    (3.4281, 374.76),
-    (3.8281, 378.45),
-    (4.1281, 381.14),
+#: 두 프로그램이 함께 쓰는 기준 데이터 — 가상 치수 · 경화식 · 유한요소 곡선 · 허용 오차.
+BASELINE = json.loads(
+    (
+        Path(__file__).resolve().parents[1] / "data/inverse/bending_3point_plastic_v1.json"
+    ).read_text(encoding="utf-8")
 )
+#: (처짐 mm, 하중 N)
+FINITE_ELEMENT = [tuple(one) for one in BASELINE["finite_element"]["deflection_mm_force_n"]]
 
 
 def _curve(
@@ -101,7 +89,11 @@ def _member(
 
 
 def _run(*members: Member, **options: Any) -> GroupOutcome:
-    return run_group("flexural.elastoplastic", members, {"support_radius_mm": "2", **options})
+    return run_group(
+        "bending.3point.plastic",
+        members,
+        {"deflection_by": "deflectometer", "support_radius_mm": "2", **options},
+    )
 
 
 def _worst(outcome: GroupOutcome, law: Any = LAW) -> float:
@@ -222,7 +214,7 @@ def test_아는_E_를_주면_장비_처짐이_빠진다() -> None:
     given = _run(member, section_state="beam", youngs_modulus_gpa="200")
     assert given.detail["members"][0]["machine_compliance"] == pytest.approx(2e-6, rel=0.02)
     assert _worst(given) < 0.01
-    blind = _run(member, section_state="beam")
+    blind = _run(member, section_state="beam", deflection_by="crosshead")
     assert blind.values["youngs_modulus_fit"] < 0.5 * E
     assert any("장비 처짐" in one for one in blind.warnings)
 
@@ -244,7 +236,7 @@ def test_비중은_데이터가_못_정한다고_말하고_늘린_구간을_가�
 
 def test_카드는_탄성_경화식_소성_표() -> None:
     outcome = _run(_member(*_curve()), section_state="beam", extrapolate_to="0.5")
-    blocks = plastic.card_blocks(outcome.values, outcome.detail, outcome.warnings)
+    blocks = bending.card_blocks(outcome.values, outcome.detail, outcome.warnings)
     assert set(blocks) == {"elastic", "hardening", "table"}
     assert blocks["elastic"]["values"]["youngs_modulus_source"] == "equivalent:3점 굽힘"
     rows = blocks["table"]["rows"]
@@ -254,8 +246,8 @@ def test_카드는_탄성_경화식_소성_표() -> None:
     assert blocks["table"]["values"]["measured_max"] < 0.2
     # 카드에 적힌 계수로 다시 그리면 표와 같다.
     found = {one["name"]: one["value"] for one in blocks["hardening"]["rows"]}
-    swift = [found[f"Swift·{name}"] for name in plastic.SWIFT.parameter_names]
-    hockett = [found[f"Hockett-Sherby·{name}"] for name in plastic.HOCKETT.parameter_names]
+    swift = [found[f"Swift·{name}"] for name in bending.SWIFT.parameter_names]
+    hockett = [found[f"Hockett-Sherby·{name}"] for name in bending.HOCKETT.parameter_names]
     law = plastic.Law(np.array(swift), np.array(hockett), found["Swift 비중 α"])
     x = np.array([one["plastic_strain"] for one in rows])
     assert law.stress(x) == pytest.approx([one["true_stress"] for one in rows])
@@ -267,6 +259,7 @@ def test_카드는_탄성_경화식_소성_표() -> None:
         ({"load_span": 0.01}, {}, "4점"),
         ({"beam_width": 0.0}, {}, "시편 폭"),
         ({}, {"swift_weight": "1.5"}, "0~1"),
+        ({}, {"deflection_by": None}, "크로스헤드"),
         ({}, {"youngs_modulus_gpa": "강"}, "숫자"),
         ({}, {"extrapolate_to": "0.01"}, "이하입니다"),
     ],
@@ -282,3 +275,79 @@ def test_못_하는_것은_까닭을_댄다(
 def test_탄성뿐인_시험은_거절한다() -> None:
     with pytest.raises(GroupError, match="거의 탄성"):
         _run(_member(*_curve(deepest=0.0001)))
+
+
+# ── pkg_matfit 과 함께 쓰는 자리 ──────────────────────────────────────────
+
+
+def test_기준_데이터의_답이_그대로_나온다() -> None:
+    """같은 파일을 pkg_matfit 도 돌린다. 계수가 아니라 소성 표와 하중으로 견준다 — 계수는
+    달라도 같은 재료일 수 있다."""
+    given, answer = BASELINE["specimen"], BASELINE["answer"]
+    points = np.array([(0.0, 0.0), *FINITE_ELEMENT])
+    one = plastic.prepare(
+        "기준",
+        points[:, 0] / 1e3,
+        points[:, 1],
+        span=given["span_m"],
+        width=given["width_m"],
+        thickness=given["thickness_m"],
+    )
+    found = plastic.estimate(
+        [one],
+        section_state="beam",
+        poisson=given["poisson_ratio"],
+        support_radius=given["support_radius_m"],
+    )
+    allowed = BASELINE["tolerance"]["between_programs"]
+    assert found.modulus == pytest.approx(answer["youngs_modulus_pa"], rel=allowed)
+    at = np.array(answer["plastic_strain"])
+    assert found.law.stress(at) == pytest.approx(answer["true_stress_pa"], rel=allowed)
+    curve = found.curves[0]
+    assert np.interp(
+        answer["deflection_m"], curve["deflection"], curve["force_fitted"]
+    ) == pytest.approx(answer["force_n"], rel=allowed)
+
+
+def test_계산_파일은_MatNexus_를_모른다() -> None:
+    """pkg_matfit 이 그대로 가져갈 수 있어야 한다."""
+    tree = ast.parse(Path(plastic.__file__).read_text(encoding="utf-8"))
+    roots = {
+        (node.module or "").split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+    } | {
+        name.name.split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for name in node.names
+    }
+    assert roots - set(sys.stdlib_module_names) <= {"numpy", "scipy"}
+
+
+def test_경화식은_카드가_쓰는_식과_같다() -> None:
+    at = np.linspace(0.0, 1.0, 50)
+    assert plastic.swift(LAW.swift, at) == pytest.approx(bending.SWIFT.evaluate(LAW.swift, at))
+    assert plastic.hockett_sherby(LAW.hockett, at) == pytest.approx(
+        bending.HOCKETT.evaluate(LAW.hockett, at)
+    )
+
+
+def test_정해_둔_것과_층을_남긴다() -> None:
+    outcome = _run(_member(*_curve()), section_state="beam", youngs_modulus_gpa="200")
+    fixed = {one["label"]: one for one in outcome.detail["fixed"]}
+    assert fixed["푸아송비"]["source"] == "재료에 없어 기본값"
+    assert fixed["탄성계수 E"]["value"] == pytest.approx(200e9)
+    assert outcome.detail["layers"] == [
+        {"position": 1, "thickness": pytest.approx(THICKNESS), "estimated": True}
+    ]
+
+
+def test_추정값은_물성_검색과_지도에_잰_값으로_안_선다() -> None:
+    """검색 · 지도는 `property_key` 가 달린 값만 잰 값으로 읽는다(ADR 0026 D3)."""
+    from matcore import inverse
+    from matcore.groups import groupings
+
+    found = [one for one in groupings() if inverse.is_inverse(one)]
+    assert found
+    assert not [v.key for one in found for v in one.makes_values if v.property_key]

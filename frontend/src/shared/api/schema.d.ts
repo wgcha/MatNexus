@@ -4093,6 +4093,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/inverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Inverse
+         * @description 역공학 실행 목록 — **재료를 가로질러** 최근 것부터(ADR 0026 의 `InverseRun`).
+         */
+        get: operations["list_inverse_api_groups_inverse_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/inverse/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Inverse
+         * @description 역공학 실행 하나.
+         */
+        get: operations["read_inverse_api_groups_inverse__group_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/kinds": {
         parameters: {
             query?: never;
@@ -4113,6 +4153,11 @@ export interface paths {
          *     시험 종류 전부**를 돌려준다. 부서가 만든 DMA 종류는 키가 다르지만 저장·손실
          *     탄성률을 그대로 재므로 조건을 만족한다 — 화면은 이 목록으로 후보를 거르므로,
          *     선언 그대로 주면 그 종류의 시험이 후보에서 조용히 사라진다.
+         *
+         *     ## 역공학 절차는 `place=inverse` 로 묻는다
+         *
+         *     재료 화면의 처리는 손계산 수준까지다(2026-12-31). 계산 모델을 맞춰 추정하는 절차는 복합
+         *     물성 「역공학 실행」 에서만 돌리므로, 안 물으면 목록에 없다.
          */
         get: operations["list_kinds_api_groups_kinds_get"];
         put?: never;
@@ -4132,7 +4177,8 @@ export interface paths {
         };
         /**
          * List For Material
-         * @description 그 재료의 묶음. 최근 것부터.
+         * @description 그 재료의 묶음. 최근 것부터. **역공학 실행은 빠진다** — 추정값이 재료의 물성 표에 잰
+         *     값과 나란히 서면 안 된다(ADR 0026 D3). 그것은 `/groups/inverse` 가 준다.
          */
         get: operations["list_for_material_api_groups_materials__material_id__get"];
         put?: never;
@@ -16656,8 +16702,15 @@ export interface components {
             label: string;
             /** Name */
             name: string;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
             /** Type */
             type: string;
+            /** Unit */
+            unit?: string | null;
         };
         /**
          * GroupingProducedOut
@@ -16718,6 +16771,13 @@ export interface components {
              * @default []
              */
             requires_channels: string[][];
+            /** Verification */
+            verification?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -17235,6 +17295,184 @@ export interface components {
             updated_by: string | null;
             /** Web Url */
             web_url: string;
+        };
+        /** InverseCardOut */
+        InverseCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * InverseFixedOut
+         * @description 맞추지 않고 정해 둔 것 하나와 그 출처.
+         */
+        InverseFixedOut: {
+            /** Label */
+            label: string;
+            /** Si Unit */
+            si_unit?: string | null;
+            /** Source */
+            source: string;
+            /** Text */
+            text?: string | null;
+            /** Value */
+            value?: number | null;
+        };
+        /**
+         * InverseLayerOut
+         * @description 구성의 층 하나. 지금 절차는 한 층(시편 전체)뿐이다 — 오픈셀처럼 층이 여럿인 구성이 오면
+         *     같은 칸에 층마다 한 줄이 선다(ADR 0026).
+         */
+        InverseLayerOut: {
+            /**
+             * Estimated
+             * @default true
+             */
+            estimated: boolean;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Position */
+            position: number;
+            /** Thickness */
+            thickness?: number | null;
+        };
+        /**
+         * InverseRunOut
+         * @description 역공학 실행 하나 — 하중-처짐 비교와 소성 표까지.
+         */
+        InverseRunOut: {
+            access?: components["schemas"]["EditAccessOut"] | null;
+            /** Cards */
+            cards: components["schemas"]["InverseCardOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Fixed */
+            fixed: components["schemas"]["InverseFixedOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Layers */
+            layers: components["schemas"]["InverseLayerOut"][];
+            /**
+             * Makes Card
+             * @default false
+             */
+            makes_card: boolean;
+            /** Makes Values */
+            makes_values: components["schemas"]["GroupingProducedOut"][];
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Members */
+            members: {
+                [key: string]: unknown;
+            }[];
+            /** Note */
+            note?: string | null;
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+            /** Plugin Id */
+            plugin_id: string;
+            /** Procedure */
+            procedure: string;
+            /** Test Count */
+            test_count: number;
+            /** Values */
+            values: {
+                [key: string]: number;
+            };
+            /** Verification */
+            verification?: string | null;
+            /** Warning Count */
+            warning_count: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** InverseRunPage */
+        InverseRunPage: {
+            /** Items */
+            items: components["schemas"]["InverseRunRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * InverseRunRow
+         * @description 역공학 실행 한 줄 — 목록용. **곡선은 안 싣는다**(시편마다 수백 점).
+         */
+        InverseRunRow: {
+            /** Cards */
+            cards: components["schemas"]["InverseCardOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Fixed */
+            fixed: components["schemas"]["InverseFixedOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Layers */
+            layers: components["schemas"]["InverseLayerOut"][];
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /** Note */
+            note?: string | null;
+            /** Procedure */
+            procedure: string;
+            /** Test Count */
+            test_count: number;
+            /** Values */
+            values: {
+                [key: string]: number;
+            };
+            /** Verification */
+            verification?: string | null;
+            /** Warning Count */
+            warning_count: number;
         };
         /**
          * ItemAddRequest
@@ -32583,10 +32821,75 @@ export interface operations {
             };
         };
     };
+    list_inverse_api_groups_inverse_get: {
+        parameters: {
+            query?: {
+                material_id?: string | null;
+                limit?: number | null;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseRunPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_inverse_api_groups_inverse__group_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InverseRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_kinds_api_groups_kinds_get: {
         parameters: {
             query?: {
                 applies_to?: string | null;
+                place?: "material" | "inverse";
             };
             header?: never;
             path?: never;
