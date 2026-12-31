@@ -8,9 +8,8 @@
 
 from __future__ import annotations
 
-import ast
+import hashlib
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,7 @@ from scipy.optimize import brentq
 
 from matcore import cards
 from matcore.groups import GroupError, GroupOutcome, Member, run_group
-from matcore.inverse import bend3_plastic as plastic
+from matcore.inverse import bend_plastic as plastic
 from matcore.inverse import bending
 
 cards.load_builtin()
@@ -46,7 +45,13 @@ BASELINE = json.loads(
     ).read_text(encoding="utf-8")
 )
 #: (처짐 mm, 하중 N)
-FINITE_ELEMENT = [tuple(one) for one in BASELINE["finite_element"]["deflection_mm_force_n"]]
+FINITE_ELEMENT = list(
+    zip(
+        BASELINE["finite_element"]["deflection_mm"],
+        BASELINE["finite_element"]["force_n"],
+        strict=True,
+    )
+)
 
 
 def _curve(
@@ -92,7 +97,7 @@ def _run(*members: Member, **options: Any) -> GroupOutcome:
     return run_group(
         "bending.3point.plastic",
         members,
-        {"deflection_by": "deflectometer", "support_radius_mm": "2", **options},
+        {"deflection_by": "gauge", "support_radius_mm": "2", **options},
     )
 
 
@@ -280,55 +285,62 @@ def test_탄성뿐인_시험은_거절한다() -> None:
 # ── pkg_matfit 과 함께 쓰는 자리 ──────────────────────────────────────────
 
 
-def test_기준_데이터의_답이_그대로_나온다() -> None:
-    """같은 파일을 pkg_matfit 도 돌린다. 계수가 아니라 소성 표와 하중으로 견준다 — 계수는
-    달라도 같은 재료일 수 있다."""
-    given, answer = BASELINE["specimen"], BASELINE["answer"]
-    points = np.array([(0.0, 0.0), *FINITE_ELEMENT])
-    one = plastic.prepare(
-        "기준",
-        points[:, 0] / 1e3,
-        points[:, 1],
-        span=given["span_m"],
-        width=given["width_m"],
-        thickness=given["thickness_m"],
-    )
-    found = plastic.estimate(
-        [one],
-        section_state="beam",
-        poisson=given["poisson_ratio"],
-        support_radius=given["support_radius_m"],
-    )
-    allowed = BASELINE["tolerance"]["between_programs"]
-    assert found.modulus == pytest.approx(answer["youngs_modulus_pa"], rel=allowed)
-    at = np.array(answer["plastic_strain"])
-    assert found.law.stress(at) == pytest.approx(answer["true_stress_pa"], rel=allowed)
-    curve = found.curves[0]
-    assert np.interp(
-        answer["deflection_m"], curve["deflection"], curve["force_fitted"]
-    ) == pytest.approx(answer["force_n"], rel=allowed)
+def test_계산_파일이_기준_데이터의_해시와_같다() -> None:
+    """pkg_matfit 의 파일을 글자 그대로 쓴다. 여기서 고치면 두 프로그램의 답이 갈린다 —
+    고칠 것은 그쪽에서 고치고, 파일과 기준 데이터를 함께 다시 가져온다."""
+    body = Path(plastic.__file__).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(body).hexdigest() == BASELINE["core"]["sha256_lf"]
+    assert BASELINE["procedure"] == plastic.PROCEDURE
 
 
-def test_계산_파일은_MatNexus_를_모른다() -> None:
-    """pkg_matfit 이 그대로 가져갈 수 있어야 한다."""
-    tree = ast.parse(Path(plastic.__file__).read_text(encoding="utf-8"))
-    roots = {
-        (node.module or "").split(".")[0]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-    } | {
-        name.name.split(".")[0]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
-        for name in node.names
-    }
-    assert roots - set(sys.stdlib_module_names) <= {"numpy", "scipy"}
+@pytest.mark.parametrize("case", BASELINE["cases"], ids=lambda one: one["id"])
+def test_기준_데이터의_답이_그대로_나온다(case: dict[str, Any]) -> None:
+    """같은 파일을 pkg_matfit 도 돌린다. **시험 결과에서 카드까지의 길로 돌린다** — 처짐을
+    굽힘 변형률에서 되돌리는 것까지 맞아야 한다."""
+    options, answer = case["options"], case["expected"]
+    members = [
+        Member(
+            label=f"S-{i}",
+            columns={
+                "force": np.array(one["force_n"]),
+                "flexural_strain": 6
+                * one["thickness_mm"]
+                * np.array(one["deflection_mm"])
+                / one["span_mm"] ** 2,
+            },
+            values={
+                "support_span": one["span_mm"] / 1e3,
+                "beam_width": one["width_mm"] / 1e3,
+                "beam_thickness": one["thickness_mm"] / 1e3,
+                "poisson_ratio": options["poisson"],
+            },
+        )
+        for i, one in enumerate(case["specimens"])
+    ]
+    found = _run(
+        *members,
+        section_state=options["section"],
+        support_radius_mm=options["support_radius_mm"],
+        youngs_modulus_gpa=options.get("youngs_modulus_gpa"),
+        deflection_by=options["deflection_source"],
+    )
+    allowed = BASELINE["between_programs"]["fitted"]
+    got = np.interp(
+        answer["plastic_strain"],
+        found.columns["strain_true_plastic"],
+        found.columns["stress_true"],
+    )
+    assert got / 1e6 == pytest.approx(answer["true_stress_mpa"], rel=allowed)
+    for one, force in zip(found.detail["members"], answer["force_n"], strict=True):
+        assert one["force_fitted"][::10] == pytest.approx(force, abs=allowed * max(force))
 
 
 def test_경화식은_카드가_쓰는_식과_같다() -> None:
     at = np.linspace(0.0, 1.0, 50)
-    assert plastic.swift(LAW.swift, at) == pytest.approx(bending.SWIFT.evaluate(LAW.swift, at))
-    assert plastic.hockett_sherby(LAW.hockett, at) == pytest.approx(
+    assert plastic.swift_stress(LAW.swift, at) == pytest.approx(
+        bending.SWIFT.evaluate(LAW.swift, at)
+    )
+    assert plastic.hockett_sherby_stress(LAW.hockett, at) == pytest.approx(
         bending.HOCKETT.evaluate(LAW.hockett, at)
     )
 

@@ -1,4 +1,5 @@
-"""절차 `bending.3point.plastic` 을 시험 · 카드와 잇는다. 계산은 `bend3_plastic.py` 에 있다.
+"""절차 `bending.3point.plastic` 을 시험 · 카드와 잇는다. 계산은 `bend_plastic.py` 에 있고
+그 파일은 pkg_matfit 것을 글자 그대로 쓴다 — 여기서 고치지 않는다.
 
 채택된 굽힘 결과에서 곡선과 치수를 꺼내고, 화면이 보낸 칸(글자)을 SI 로 바꾸고, 추정값을 카드
 블록으로 옮긴다.
@@ -15,14 +16,14 @@ import numpy as np
 from matcore import fitting
 from matcore.groups import GroupError, GroupOutcome, Member
 from matcore.inverse import PLACE
-from matcore.inverse import bend3_plastic as core
+from matcore.inverse import bend_plastic as core
 from matcore.registry import ParamSpec, Produced, register
 
 #: 굽힘 처리(`flexural.engineering`)가 채택 결과에 남기는 열.
 FORCE = "force"
 STRAIN = "flexural_strain"
 
-DEFLECTION_BY = {"deflectometer": "처짐계", "crosshead": "크로스헤드"}
+DEFLECTION_BY = {"gauge": "처짐계", "crosshead": "크로스헤드"}
 
 SWIFT = fitting.FAMILIES["swift"]
 HOCKETT = fitting.FAMILIES["hockett_sherby"]
@@ -50,7 +51,7 @@ def specimen_of(member: Member) -> core.Specimen:
     # **처짐은 변형률 열에서 되돌린다**(ε = 6hδ/L²) — 토우 보정은 그 열만 옮긴다. 하중은 잰
     # 열을 쓴다. 굽힘 응력에는 큰 처짐 보정이 들어 있을 수 있고, 큰 처짐은 여기서 따로 푼다.
     strain = np.asarray(member.columns[STRAIN], dtype=np.float64)
-    return core.prepare(
+    return core.specimen(
         member.label,
         strain * span**2 / (6.0 * thickness),
         np.asarray(member.columns[FORCE], dtype=np.float64),
@@ -81,13 +82,13 @@ def _fixed(
     modulus: float | None,
     alpha: float | None,
     radius: float | None,
-    crosshead: bool,
+    deflection_by: str,
 ) -> list[dict[str, Any]]:
     """맞추지 않고 **정해 둔 것**과 그 출처. 추정값은 이 가정 아래에서만 맞다(ADR 0026 D3)."""
     rows: list[dict[str, Any]] = [
         {
             "label": "처짐 측정",
-            "text": DEFLECTION_BY["crosshead" if crosshead else "deflectometer"],
+            "text": DEFLECTION_BY[deflection_by],
             "source": "실행할 때 입력",
         },
         {
@@ -130,7 +131,6 @@ def elastoplastic(
             "처짐을 처짐계로 쟀는지 크로스헤드로 쟀는지 고르세요 — 크로스헤드 값에는 장비 "
             "처짐이 섞여 있습니다."
         )
-    crosshead = deflection_by == "crosshead"
     alpha = _number(swift_weight, "Swift 비중 α")
     modulus = _number(youngs_modulus_gpa, "탄성계수 E (GPa)")
     modulus = modulus * 1e9 if modulus else None
@@ -138,48 +138,33 @@ def elastoplastic(
     radius = radius / 1e3 if radius is not None else None
     to = _number(extrapolate_to, "표를 늘릴 소성변형률")
     known = members[0].values.get("poisson_ratio")
-    has_poisson = isinstance(known, int | float) and 0 < known < 0.5
-    poisson = float(known) if known is not None and has_poisson else core.POISSON
+    poisson = float(known) if isinstance(known, int | float) and 0 < known < 0.5 else None
     state = str(section_state or "auto")
     try:
         specimens = [specimen_of(one) for one in members]
-        found = core.estimate(
+        found = core.solve(
             specimens,
             section_state=state,
-            poisson=poisson,
-            modulus=modulus,
-            alpha=alpha,
-            support_radius=radius,
+            swift_weight=alpha,
             extrapolate_to=to,
-            crosshead=crosshead,
+            youngs_modulus=modulus,
+            support_radius=radius,
+            poisson=poisson,
+            deflection_source=str(deflection_by),
         )
-    except core.Refused as exc:
+    except core.BendPlasticError as exc:
         raise GroupError(str(exc)) from exc
 
-    k, e0, n = (float(v) for v in found.law.swift)
-    s0, q, b, m = (float(v) for v in found.law.hockett)
     return GroupOutcome(
-        values={
-            "youngs_modulus_fit": found.modulus,
-            "yield_stress_fit": found.yield_stress,
-            "swift_weight": found.law.alpha,
-            "swift_k": k,
-            "swift_e0": e0,
-            "swift_n": n,
-            "hs_sigma_0": s0,
-            "hs_q": q,
-            "hs_b": b,
-            "hs_n": m,
-            "force_rmse": found.rmse,
-            "plastic_strain_max": found.measured,
-            "stress_at_max": float(found.law.stress(np.array([found.measured]))[0]),
-            "form_spread": found.form_spread,
-            "sample_count": float(len(specimens)),
+        values=dict(found.values),
+        columns={
+            "strain_true_plastic": found.plastic_strain,
+            "stress_true": found.true_stress,
         },
-        columns={"strain_true_plastic": found.plastic, "stress_true": found.stress},
         detail={
             # **층마다 한 줄이다.** 지금은 한 층(시편 전체)뿐이고, 층이 여럿인 절차(오픈셀)가
             # 오면 같은 자리에 재료 · 두께 · 추정했는지를 층마다 적는다.
+            **found.detail,
             "layers": [
                 {
                     "position": 1,
@@ -188,26 +173,18 @@ def elastoplastic(
                 }
             ],
             "fixed": _fixed(
-                wide=found.wide,
+                wide=found.detail["section"] == "wide",
                 state=state,
-                poisson=(poisson, has_poisson),
+                poisson=(found.detail["poisson_ratio"], found.detail["poisson_given"]),
                 modulus=modulus,
                 alpha=alpha,
                 radius=radius,
-                crosshead=crosshead,
+                deflection_by=str(deflection_by),
             ),
-            "section": "wide" if found.wide else "beam",
-            "modulus_given": modulus is not None,
-            "extrapolated_to": to,
             "rows": [
                 {"plastic_strain": float(x), "true_stress": float(y)}
-                for x, y in zip(found.plastic, found.stress, strict=True)
+                for x, y in zip(found.plastic_strain, found.true_stress, strict=True)
             ],
-            "single": {
-                "swift_rmse": found.swift_rmse,
-                "hockett_sherby_rmse": found.hockett_rmse,
-            },
-            "members": [dict(one) for one in found.curves],
         },
         warnings=list(found.warnings),
         used=[one.label for one in specimens],
@@ -289,7 +266,7 @@ def card_blocks(
 
 
 register(
-    id="bending.3point.plastic",
+    id=core.PROCEDURE.split("@")[0],
     kind="grouping",
     label="3점 굽힘 탄소성 (Swift + Hockett-Sherby)",
     applies_to=("flexural",),
@@ -403,5 +380,5 @@ register(
     verification=(
         "닫힌 해 · 유한요소(CalculiX) 4가지 경우와 비교 확인. 실제 시험 데이터로는 확인 전."
     ),
-    version=core.VERSION,
+    version=core.PROCEDURE.split("@")[1],
 )(elastoplastic)

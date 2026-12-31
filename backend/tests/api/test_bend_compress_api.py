@@ -34,7 +34,7 @@ from app.modules.vocabulary.definitions import (
 )
 from app.modules.vocabulary.models import Vocabulary, VocabularyTerm
 from app.shared import ingest
-from matcore.inverse import bend3_plastic
+from matcore.inverse import bend_plastic
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -869,10 +869,10 @@ class TestInverse:
     """3점 굽힘 탄소성 — 복합 물성의 역공학으로 돈다(2026-12-31)."""
 
     def _run(
-        self, client: TestClient, db: Session, headers: dict[str, str], law: bend3_plastic.Law
+        self, client: TestClient, db: Session, headers: dict[str, str], law: bend_plastic.Law
     ) -> str:
-        beam = bend3_plastic.section(law, E_FLEX, 0.3, 0.010, 0.004, wide=False, top=0.3)
-        drop, load = bend3_plastic.load_deflection(
+        beam = bend_plastic.section(law, E_FLEX, 0.3, 0.010, 0.004, wide=False, top=0.3)
+        drop, load = bend_plastic.load_deflection(
             beam,
             0.064,
             thickness=0.004,
@@ -916,7 +916,7 @@ class TestInverse:
         self, client: TestClient, db: Session, admin_headers: dict[str, str], seeded: None
     ) -> None:
         """화면이 보내는 대로 숫자 칸은 글자다. 시편 하나로도 된다."""
-        law = bend3_plastic.Law(
+        law = bend_plastic.Law(
             np.array([90e6, 0.002, 0.06]), np.array([50e6, 20e6, 40.0, 0.8]), 0.4
         )
         run_id = self._run(client, db, admin_headers, law)
@@ -933,7 +933,7 @@ class TestInverse:
             json={
                 "plugin_id": INVERSE,
                 "run_ids": [run_id],
-                "options": {**options, "deflection_by": "deflectometer"},
+                "options": {**options, "deflection_by": "gauge"},
             },
             headers=admin_headers,
         )

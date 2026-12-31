@@ -1,45 +1,42 @@
-"""3점 굽힘 하중-처짐 → 탄소성(소성 표) — Swift 와 Hockett-Sherby 의 조합(2026-12-30).
+"""3점 굽힘 하중-처짐 → 탄소성(소성 표): 절차 `bending.3point.plastic@1`.
 
-굽힘 응력 σ = 3FL/(2bh²) 는 **탄성일 때만** 바깥 면의 응력이다. 항복한 뒤에는 단면 안의 응력이
+**matfit과 MatNexus가 이 파일을 글자 그대로 같이 쓴다.** 원본은 pkg_matfit의
+`src/ap_pkg_matfit/domain/bend_plastic.py`이고, 고칠 때는 원본을 고쳐 기준 데이터를 통과시킨 뒤
+복사한다. numpy와 표준 라이브러리만 쓰고 두 프로그램의 다른 코드는 부르지 않는다. 값은 전부 SI다.
+
+굽힘 응력 σ = 3FL/(2bh²)는 **탄성일 때만** 바깥 면의 응력이다. 항복한 뒤에는 단면 안의 응력이
 직선이 아니라 그 값이 실제보다 크다(완전 소성이면 1.5배). 그래서 굽힘 응력-변형률을 소성 표로
 옮기지 않고, 경화식을 넣어 **하중-처짐을 계산해 잰 곡선과 맞춘다**.
 
-## 하중-처짐 계산 — 솔버 없이
-
     σ̄(εp) = α·K(ε₀ + εp)ⁿ + (1 - α)·[σ₀ + Q(1 - exp(-b·εp^m))]
     M(κ)  = 2b·∫₀^{h/2} σ(κy)·y dy                      단면 적분
-    받침에서 반력 N 이 보에 수직이다(마찰 없음). 받침 접선에서 잰 거리 ξ 에서 M = N·ξ 이므로
+    받침에서 반력 N이 보에 수직이다(마찰 없음). 받침 접선에서 잰 거리 ξ에서 M = N·ξ이므로
     sin φ(ξ) = (1/N)·∫₀^M κ dM                          큰 처짐까지 닫힌 식
-    가운데 기울기 0 과 「받침 사이 거리는 그대로」 에서 N · 처짐이 나온다. F = 2N·cos θ
+    가운데 기울기 0과 「받침 사이 거리는 그대로」에서 N · 처짐이 나온다. F = 2N·cos θ
 
-처짐이 작으면 δ = (4/F²)·∫κ·M dM 이고, 탄성이면 FL³/(48EI) 다. 전단 처짐은 탄성 몫만 더한다.
+처짐이 작으면 δ = (4/F²)·∫κ·M dM이고, 탄성이면 FL³/(48EI)다. 전단 처짐은 탄성 몫만 더한다.
 
-## 데이터가 못 정하는 것
-
-굽힘은 바깥 면의 변형률까지만 말한다. 그 안에서는 두 식이 거의 같고 밖에서 갈리므로 α 는 대개
-안 정해진다 — Swift 만 · Hockett-Sherby 만으로도 맞춰 보고, 표 끝의 응력이 얼마나 갈리는지를
-함께 낸다. 표는 바깥 면이 이른 소성변형률까지가 「측정」 이고 그 뒤는 식이 답한 것이다.
-
-## 이 파일은 pkg_matfit 도 쓴다
-
-절차 `bending.3point.plastic` 의 계산이다. **numpy · scipy 말고는 아무것도 안 부른다** — 곡선
-배열과 치수만 받는다. 두 프로그램이 같은 값을 내는지는 기준 데이터(`tests/data/inverse`)로
-본다. 결과가 달라지게 고치면 판(`VERSION`)을 올린다. 값은 전부 SI 다.
-MatNexus 의 시편 · 카드와 잇는 것은 `bending.py` 가 한다.
+굽힘은 바깥 면의 변형률까지만 말한다. 그 안에서는 두 식이 거의 같고 밖에서 갈리므로 α는 대개
+안 정해진다. 표는 바깥 면이 이른 소성변형률까지가 측정이고 그 뒤는 식이 답한 것이다.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-#: 절차의 판.
-VERSION = "1"
+PROCEDURE = "bending.3point.plastic@1"
+#: 두 프로그램이 결과와 카드에 적는 상태. LS-DYNA·실제 시험 비교를 통과하면 바꾼다.
+VERIFICATION = "검증 전"
 
+#: 곡선에 있어야 하는 최소 점 수.
+MIN_POINTS = 6
 #: 재료에 푸아송비가 없을 때. 전단 처짐(1 % 안쪽)과 넓은 판의 구속에만 쓴다.
 POISSON = 0.3
 #: 폭/두께가 이보다 크면 폭 방향이 구속된다 — 좁은 보로 풀면 응력이 최대 15 % 크게 나온다.
@@ -57,34 +54,19 @@ SAME_FIT = 0.002
 #: 메워서 같은 데이터에 다른 답이 나온다.
 PULL = 1e-3
 
-#: 곡선이라고 볼 최소 점 수.
-MIN_POINTS = 6
 
 #: 계수의 경계 — 응력은 곡선에서 어림한 항복응력의 배수다. (하한, 상한)
 _SWIFT_BOUNDS = ((0.2, 20.0), (1e-6, 0.3), (1e-3, 0.9))
 _HOCKETT_BOUNDS = ((0.05, 3.0), (1e-3, 10.0), (0.05, 2e3), (0.3, 1.5))
 
 
-class Refused(ValueError):
-    """이 입력으로는 못 푼다. 메시지는 사용자가 읽는다."""
-
-
-def swift(coefficients: np.ndarray, plastic: np.ndarray) -> np.ndarray:
-    """K(ε₀ + εp)ⁿ"""
-    k, e0, n = coefficients
-    return np.asarray(k * np.power(np.maximum(e0 + plastic, 1e-12), n), dtype=np.float64)
-
-
-def hockett_sherby(coefficients: np.ndarray, plastic: np.ndarray) -> np.ndarray:
-    """σ₀ + Q(1 - exp(-b·εp^m))"""
-    s0, q, b, m = coefficients
-    grown = np.power(np.maximum(plastic, 0.0), m)
-    return np.asarray(s0 + q * (1.0 - np.exp(-b * grown)), dtype=np.float64)
+class BendPlasticError(ValueError):
+    """계산하지 않는 까닭. 글자를 그대로 사용자에게 보인다."""
 
 
 @dataclass(frozen=True)
 class Specimen:
-    """맞출 시편 하나. 처짐은 접촉점이 0 이고, 값은 전부 SI 다. `prepare` 로 만든다."""
+    """맞출 시편 하나."""
 
     label: str
     span: float
@@ -98,6 +80,19 @@ class Specimen:
         return self.width * self.thickness**3 / 12.0
 
 
+def swift_stress(parameters: np.ndarray, strain: np.ndarray) -> np.ndarray:
+    """K·(ε₀ + ε)ⁿ"""
+    k, e0, n = parameters
+    return np.asarray(k * np.power(np.maximum(e0 + strain, 1e-12), n), dtype=np.float64)
+
+
+def hockett_sherby_stress(parameters: np.ndarray, strain: np.ndarray) -> np.ndarray:
+    """σ₀ + Q·(1 - exp(-b·ε^m))"""
+    s0, q, b, m = parameters
+    safe = np.maximum(strain, 0.0)
+    return np.asarray(s0 + q * (1.0 - np.exp(-b * np.power(safe, m))), dtype=np.float64)
+
+
 @dataclass(frozen=True)
 class Law:
     """σ̄(εp) — α 1 이면 Swift 만, 0 이면 Hockett-Sherby 만."""
@@ -109,9 +104,9 @@ class Law:
     def stress(self, plastic: np.ndarray) -> np.ndarray:
         out = np.zeros_like(np.asarray(plastic, dtype=np.float64))
         if self.alpha > 0:
-            out = out + self.alpha * swift(self.swift, plastic)
+            out = out + self.alpha * swift_stress(self.swift, plastic)
         if self.alpha < 1:
-            out = out + (1.0 - self.alpha) * hockett_sherby(self.hockett, plastic)
+            out = out + (1.0 - self.alpha) * hockett_sherby_stress(self.hockett, plastic)
         return out
 
 
@@ -201,12 +196,8 @@ def load_deflection(
         sine = slope[1:] / normal
         bad |= ~(sine < 0.8)
         sine = np.where(bad, 0.0, sine)
-        eta = np.sum(
-            [
-                factor * powers[i][1:] / normal ** (2 * i + 2)
-                for i, factor in enumerate(series)
-            ],
-            axis=0,
+        eta = sum(
+            factor * powers[i][1:] / normal ** (2 * i + 2) for i, factor in enumerate(series)
         )
         cosine = np.sqrt(1.0 - sine**2)
         reach = (half - (contact + eta) * sine) / cosine
@@ -229,22 +220,27 @@ def load_deflection(
 # ── 데이터 ────────────────────────────────────────────────────────────────
 
 
-def prepare(
+def specimen(
     label: str,
-    deflection: np.ndarray,
-    force: np.ndarray,
+    deflection: Any,
+    force: Any,
     *,
     span: float,
     width: float,
     thickness: float,
 ) -> Specimen:
-    """접촉점을 0 으로 맞춘 하중-처짐 → 맞출 점. 최대 하중까지만 쓴다."""
+    """접촉점을 0으로 맞춘 하중-처짐 곡선 → 맞출 점. 최대 하중까지만 쓴다."""
+    for value, name in ((span, "지지 스팬"), (width, "시편 폭"), (thickness, "시편 두께")):
+        if not (math.isfinite(value) and value > 0):
+            raise BendPlasticError(f"{label}의 {name}이 없거나 0 이하입니다.")
     deflection = np.asarray(deflection, dtype=np.float64)
     force = np.asarray(force, dtype=np.float64)
+    if deflection.ndim != 1 or deflection.shape != force.shape:
+        raise BendPlasticError(f"{label}의 처짐과 하중의 점 수가 다릅니다.")
     keep = np.isfinite(deflection) & np.isfinite(force)
     deflection, force = deflection[keep], force[keep]
     if len(force) < MIN_POINTS or not float(np.max(force)) > 0:
-        raise Refused(f"{label} 의 하중-처짐 점이 모자랍니다({len(force)}점).")
+        raise BendPlasticError(f"{label}의 하중-처짐 점이 모자랍니다({len(force)}점).")
     peak = int(np.argmax(force))
     deflection, force = deflection[: peak + 1], force[: peak + 1]
     order = np.argsort(deflection, kind="stable")
@@ -252,8 +248,8 @@ def prepare(
     keep = deflection > 0
     deflection, force = deflection[keep], force[keep]
     if len(force) < MIN_POINTS:
-        raise Refused(
-            f"{label} 은 최대 하중 앞에 점이 {len(force)}개뿐입니다 — 정렬 · 접촉점을 "
+        raise BendPlasticError(
+            f"{label}은 최대 하중 앞에 점이 {len(force)}개뿐입니다 — 정렬 · 접촉점을 "
             "다시 보세요."
         )
     top = float(np.max(force))
@@ -276,6 +272,67 @@ def prepare(
         deflection=grid[use],
         force=sampled[use],
     )
+
+
+# ── 최소제곱 ──────────────────────────────────────────────────────────────
+
+
+def least_squares(
+    residual: Callable[[np.ndarray], np.ndarray],
+    start: np.ndarray,
+    low: np.ndarray,
+    high: np.ndarray,
+    *,
+    rounds: int = 80,
+) -> np.ndarray:
+    """경계 안에서 |residual|²을 줄인다(Levenberg-Marquardt, 전진 차분).
+
+    경계에 닿아 밖으로 나가려는 칸은 그 바퀴 동안 멈춰 둔다. 라이브러리 판에 따라 답이 달라지지
+    않게 직접 푼다.
+    """
+    x = np.clip(np.asarray(start, dtype=np.float64), low, high)
+    value = residual(x)
+    cost = float(value @ value)
+    damping = 1e-3
+    scale = np.zeros_like(x)
+    for _ in range(rounds):
+        jacobian = np.empty((len(value), len(x)))
+        for i in range(len(x)):
+            step = 1.5e-8 * max(1.0, abs(float(x[i])))
+            if x[i] + step > high[i]:
+                step = -step
+            moved = x.copy()
+            moved[i] += step
+            jacobian[:, i] = (residual(moved) - value) / (moved[i] - x[i])
+        gradient = jacobian.T @ value
+        free = ~(((x <= low) & (gradient > 0)) | ((x >= high) & (gradient < 0)))
+        if not free.any():
+            break
+        scale = np.maximum(scale, np.linalg.norm(jacobian, axis=0))
+        unit = np.where(scale > 0, scale, 1.0)
+        part = jacobian[:, free] / unit[free]
+        better = False
+        while damping < 1e12:
+            # 정규방정식 대신 늘린 행렬을 푼다 — 거의 겹치는 계수에서 자릿수를 덜 잃는다.
+            matrix = np.vstack((part, math.sqrt(damping) * np.eye(part.shape[1])))
+            right = np.concatenate((-value, np.zeros(part.shape[1])))
+            move = np.zeros_like(x)
+            move[free] = np.linalg.lstsq(matrix, right, rcond=None)[0] / unit[free]
+            trial = np.clip(x + move, low, high)
+            found = residual(trial)
+            size = float(found @ found)
+            if size < cost:
+                better = True
+                break
+            damping *= 4.0
+        if not better:
+            break
+        gain, shift = cost - size, float(np.max(np.abs(trial - x)))
+        x, value, cost = trial, found, size
+        damping = max(damping / 9.0, 1e-12)
+        if gain <= 1e-8 * cost or shift <= 1e-8 or cost < 1e-20:
+            break
+    return x
 
 
 # ── 맞추기 ────────────────────────────────────────────────────────────────
@@ -354,8 +411,6 @@ class _Problem:
         self, start: np.ndarray, free: Sequence[int], alpha: float | None, pull: float = 0.0
     ) -> tuple[np.ndarray, float]:
         """`free` 칸만 움직여 맞춘다."""
-        from scipy.optimize import least_squares
-
         low, high = self.bounds()
         index = np.asarray(free, dtype=np.int64)
 
@@ -371,10 +426,7 @@ class _Problem:
             return np.concatenate(pieces)
 
         inside = np.clip(start[index], low[index] + 1e-9, high[index] - 1e-9)
-        found = least_squares(
-            residual, inside, bounds=(low[index], high[index]), max_nfev=80, x_scale="jac"
-        )
-        x = full(np.asarray(found.x, dtype=np.float64))
+        x = full(least_squares(residual, inside, low[index], high[index]))
         return x, self.rmse(self.misfit(x, alpha))
 
     @staticmethod
@@ -420,7 +472,7 @@ def _slope_modulus(one: Specimen) -> float:
         first = np.arange(len(one.force)) < 3
     slope = float(np.polyfit(one.deflection[first], one.force[first], 1)[0])
     if not slope > 0:
-        raise Refused(f"{one.label} 의 처음 구간에서 하중이 오르지 않습니다.")
+        raise BendPlasticError(f"{one.label}의 처음 구간에서 하중이 오르지 않습니다.")
     return slope * one.span**3 / (48.0 * one.inertia)
 
 
@@ -490,60 +542,98 @@ def fit(problem: _Problem, alpha: float | None) -> tuple[Fitted, Fitted, Fitted]
     )
 
 
-# ── 절차 ──────────────────────────────────────────────────────────────────
+# ── 결과 ──────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
-class Found:
-    """추정 결과. 값은 전부 SI 다."""
-
-    law: Law
-    modulus: float
-    wide: bool
-    rmse: float
-    """하중 오차(최대 하중 대비)."""
-    swift_rmse: float
-    hockett_rmse: float
-    measured: float
-    """바깥 면이 이른 가장 큰 소성변형률 — 여기까지가 시험이 답한 범위다."""
-    form_spread: float
-    """그 자리에서 두 식을 따로 맞춘 응력의 차이(표 끝 응력 대비)."""
-    plastic: np.ndarray
-    stress: np.ndarray
-    curves: tuple[dict[str, Any], ...]
-    """시편마다 — 잰 하중, 계산한 하중, 하중 오차, 장비 처짐(m/N)."""
+class Outcome:
+    values: dict[str, float]
+    plastic_strain: np.ndarray
+    true_stress: np.ndarray
+    detail: dict[str, Any]
     warnings: tuple[str, ...]
 
-    @property
-    def yield_stress(self) -> float:
-        """소성변형률 0.2 % 의 응력."""
-        return float(self.law.stress(np.array([0.002]))[0])
+
+def input_digest(specimens: Sequence[Specimen], options: dict[str, Any]) -> str:
+    """입력 해시. 단위를 바꾸며 생기는 끝자리 차이는 무시한다(유효숫자 9자리)."""
+
+    def plain(value: Any) -> Any:
+        if isinstance(value, bool | str) or value is None:
+            return value
+        return f"{float(value):.9g}"
+
+    body = {
+        "procedure": PROCEDURE,
+        "options": {key: plain(options[key]) for key in sorted(options)},
+        "specimens": [
+            {
+                "size": [plain(v) for v in (one.span, one.width, one.thickness)],
+                "deflection": [plain(v) for v in one.deflection],
+                "force": [plain(v) for v in one.force],
+            }
+            for one in specimens
+        ],
+    }
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def estimate(
+def _checked(value: float | None, name: str) -> float | None:
+    if value is not None and not (math.isfinite(value) and value >= 0):
+        raise BendPlasticError(f"{name}: 0 이상이어야 합니다({value})")
+    return value
+
+
+def solve(
     specimens: Sequence[Specimen],
     *,
     section_state: str = "auto",
-    poisson: float = POISSON,
-    modulus: float | None = None,
-    alpha: float | None = None,
-    support_radius: float | None = None,
+    swift_weight: float | None = None,
     extrapolate_to: float | None = None,
-    crosshead: bool = False,
-) -> Found:
+    youngs_modulus: float | None = None,
+    support_radius: float | None = None,
+    poisson: float | None = None,
+    deflection_source: str = "unknown",
+) -> Outcome:
     """시편들의 하중-처짐에 경화식 한 벌을 함께 맞춘다.
 
-    `modulus` 를 주면 E 를 고정하고 장비 처짐을 대신 찾는다. `crosshead` 는 처짐을 크로스헤드로
-    쟀다는 뜻이다 — 계산은 같고 경고가 달라진다.
+    `section_state`는 auto · beam(좁은 보) · wide(넓은 판), `deflection_source`는 gauge(처짐계) ·
+    crosshead · unknown이다. `youngs_modulus`를 주면 고정하고 장비 처짐을 대신 찾는다.
     """
+    if not specimens:
+        raise BendPlasticError("시편이 없습니다.")
     warnings: list[str] = []
+    alpha = _checked(swift_weight, "Swift 비중 α")
     if alpha is not None and alpha > 1:
-        raise Refused(f"'Swift 비중 α' 는 0~1 이어야 합니다: {alpha:g}")
+        raise BendPlasticError(f"Swift 비중 α는 0~1이어야 합니다: {alpha:g}")
+    modulus = _checked(youngs_modulus, "탄성계수 E")
+    radius = _checked(support_radius, "받침 반지름")
+    to = _checked(extrapolate_to, "표를 늘릴 소성변형률")
+    if poisson is not None and not 0 < poisson < 0.5:
+        raise BendPlasticError(f"푸아송비는 0과 0.5 사이여야 합니다: {poisson:g}")
+    if deflection_source not in ("gauge", "crosshead", "unknown"):
+        raise BendPlasticError(
+            f"처짐 측정은 gauge · crosshead · unknown 중 하나입니다: {deflection_source}"
+        )
+    digest = input_digest(
+        specimens,
+        {
+            "section_state": section_state,
+            "swift_weight": alpha,
+            "extrapolate_to": to,
+            "youngs_modulus": modulus,
+            "support_radius": radius,
+            "poisson": poisson,
+            "deflection_source": deflection_source,
+        },
+    )
+    poisson_given = poisson is not None
+    poisson = POISSON if poisson is None else poisson
     widest = max(one.width / one.thickness for one in specimens)
     narrowest = min(one.width / one.thickness for one in specimens)
-    state = section_state
+    state = section_state or "auto"
     if state not in ("auto", "beam", "wide"):
-        raise Refused(f"단면 가정은 auto · beam · wide 중 하나입니다: {state}")
+        raise BendPlasticError(f"단면 가정은 auto · beam · wide 중 하나입니다: {state}")
     wide = state == "wide" or (state == "auto" and widest >= WIDE_RATIO)
     if state == "auto" and widest >= WIDE_RATIO > narrowest:
         warnings.append(
@@ -555,56 +645,54 @@ def estimate(
         specimens,
         wide=wide,
         poisson=poisson,
-        support_radius=support_radius or 0.0,
+        support_radius=radius or 0.0,
         modulus=modulus or None,
     )
-    best, only_swift, only_hockett = fit(problem, alpha)
+    best, swift, hockett = fit(problem, alpha)
     measured = max(best.reached)
     if measured < 0.002:
-        raise Refused(
+        raise BendPlasticError(
             f"바깥 면의 소성변형률이 {measured:.2g} 에 그칩니다 — 거의 탄성인 시험이라 "
             "경화식을 맞출 수 없습니다. 더 깊이 누른 시험을 쓰세요."
         )
-    if extrapolate_to is not None and extrapolate_to <= measured:
-        raise Refused(
-            f"표를 늘릴 소성변형률({extrapolate_to:g})이 시험이 이른 값({measured:.4g}) "
-            "이하입니다."
+    if to is not None and to <= measured:
+        raise BendPlasticError(
+            f"표를 늘릴 소성변형률({to:g})이 시험이 이른 값({measured:.4g}) 이하입니다."
         )
 
     grid = measured * np.linspace(0.0, 1.0, 40) ** 2
-    if extrapolate_to is not None:
-        grid = np.concatenate((grid, np.linspace(measured, extrapolate_to, 21)[1:]))
+    if to is not None:
+        grid = np.concatenate((grid, np.linspace(measured, to, 21)[1:]))
     stress = best.law.stress(grid)
-    end = np.array([measured, extrapolate_to if extrapolate_to is not None else measured])
-    at_swift, at_hockett = only_swift.law.stress(end), only_hockett.law.stress(end)
+    end = np.array([measured, to if to is not None else measured])
+    at_swift, at_hockett = swift.law.stress(end), hockett.law.stress(end)
 
     if best.rmse > 0.03:
         warnings.append(
             f"계산한 하중-처짐이 잰 것과 {best.rmse:.1%} 어긋납니다(최대 하중 대비) — 치수 · "
             "단면 가정 · 접촉점 · 토우 보정을 보세요."
         )
-    likewise = max(only_swift.rmse, only_hockett.rmse) <= best.rmse + SAME_FIT
+    likewise = max(swift.rmse, hockett.rmse) <= best.rmse + SAME_FIT
     if alpha is None and likewise:
         warnings.append(
             f"α {best.law.alpha:.2g} 는 이 시험이 정한 값이 아닙니다 — Swift 만으로도(오차 "
-            f"{only_swift.rmse:.2%}), Hockett-Sherby 만으로도({only_hockett.rmse:.2%}) 비슷"
-            f"하게 맞습니다(조합 {best.rmse:.2%})."
+            f"{swift.rmse:.2%}), Hockett-Sherby 만으로도({hockett.rmse:.2%}) 비슷하게 맞습니다"
+            f"(둘을 섞으면 {best.rmse:.2%})."
         )
-    if extrapolate_to is not None:
+    if to is not None:
         warnings.append(
-            f"소성변형률 {measured:.4g} 까지가 시험이 답한 범위입니다. "
-            f"{extrapolate_to:g} 에서 Swift 만은 {at_swift[1] / 1e6:.4g}, "
-            f"Hockett-Sherby 만은 {at_hockett[1] / 1e6:.4g}, 조합은 "
+            f"소성변형률 {measured:.4g} 까지가 시험이 답한 범위입니다. {to:g} 에서 Swift 만은 "
+            f"{at_swift[1] / 1e6:.4g}, Hockett-Sherby 만은 {at_hockett[1] / 1e6:.4g}, 둘을 섞은 식은 "
             f"{stress[-1] / 1e6:.4g} MPa 입니다 — 참값이 이 사이에 있다는 뜻은 아닙니다."
         )
-    if modulus is None and crosshead:
+    if not modulus and deflection_source != "gauge":
         warnings.append(
-            f"처짐을 크로스헤드로 쟀고 E 를 안 넣었습니다 — 장비 처짐이 섞여 찾은 E"
-            f"({best.modulus / 1e9:.4g} GPa)가 작고 소성 표도 틀어집니다. 하중 오차가 작아도 "
-            "그렇습니다. 아는 E 를 넣고 다시 돌리세요."
+            f"탄성계수 {best.modulus / 1e9:.4g} GPa 는 하중-처짐에서 낸 값입니다 — "
+            "크로스헤드로 쟀으면 장비 처짐이 섞여 E 가 작고 소성 표도 틀어집니다. 아는 E 를 "
+            "넣으면 장비 처짐을 함께 풉니다."
         )
     deepest = max(float(one.deflection[-1]) / one.span for one in specimens)
-    if deepest > 0.1 and support_radius is None:
+    if deepest > 0.1 and radius is None:
         warnings.append(
             f"처짐이 스팬의 {deepest:.0%} 입니다 — 받침 반지름을 넣어야 받침에서 미끄러진 "
             "만큼 스팬이 줄어드는 것이 맞게 들어갑니다."
@@ -633,17 +721,42 @@ def estimate(
             }
         )
 
-    return Found(
-        law=best.law,
-        modulus=best.modulus,
-        wide=wide,
-        rmse=best.rmse,
-        swift_rmse=only_swift.rmse,
-        hockett_rmse=only_hockett.rmse,
-        measured=measured,
-        form_spread=float(abs(at_swift[0] - at_hockett[0]) / stress[-1]),
-        plastic=grid,
-        stress=stress,
-        curves=tuple(curves),
+    k, e0, n = (float(v) for v in best.law.swift)
+    s0, q, b, m = (float(v) for v in best.law.hockett)
+    values = {
+        "youngs_modulus_fit": best.modulus,
+        "yield_stress_fit": float(best.law.stress(np.array([0.002]))[0]),
+        "swift_weight": best.law.alpha,
+        "swift_k": k,
+        "swift_e0": e0,
+        "swift_n": n,
+        "hs_sigma_0": s0,
+        "hs_q": q,
+        "hs_b": b,
+        "hs_n": m,
+        "force_rmse": best.rmse,
+        "plastic_strain_max": measured,
+        "stress_at_max": float(best.law.stress(end[:1])[0]),
+        "form_spread": float(abs(at_swift[0] - at_hockett[0]) / stress[-1]),
+        "sample_count": float(len(specimens)),
+    }
+    return Outcome(
+        values=values,
+        plastic_strain=grid,
+        true_stress=stress,
+        detail={
+            "section": "wide" if wide else "beam",
+            "procedure": PROCEDURE,
+            "verification": VERIFICATION,
+            "input_sha256": digest,
+            "poisson_ratio": poisson,
+            "poisson_given": poisson_given,
+            "deflection_source": deflection_source,
+            "modulus_given": bool(modulus),
+            "alpha_given": alpha is not None,
+            "extrapolated_to": to,
+            "single": {"swift_rmse": swift.rmse, "hockett_sherby_rmse": hockett.rmse},
+            "members": curves,
+        },
         warnings=tuple(warnings),
     )

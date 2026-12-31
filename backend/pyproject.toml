@@ -16,7 +16,12 @@ target-version = "py312"
 src = [".", "scripts"]
 # Ansys Mechanical 이 IronPython 2.7 로 돌리는 파일이다(ADR 0099) — 우리 판의 문법으로 고치면 거기서
 # 안 돈다. Abaqus 플러그인도 Python 2.7 과 3.10 양쪽에서 돈다(ADR 0100).
-extend-exclude = ["app/modules/fitting/mechanical", "app/modules/fitting/abaqus_cae"]
+# `bend_plastic.py` 는 pkg_matfit 의 파일을 글자 그대로 쓴다(ADR 0110) — 접어 고치면 해시가 어긋난다.
+extend-exclude = [
+  "app/modules/fitting/mechanical",
+  "app/modules/fitting/abaqus_cae",
+  "matcore/inverse/bend_plastic.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -64,6 +69,11 @@ plugins = []
 [[tool.mypy.overrides]]
 module = ["uvicorn.*"]
 ignore_missing_imports = true
+
+# pkg_matfit 의 파일을 글자 그대로 쓴다(ADR 0110) — `sum()` 의 시작값 0 하나를 못 넘기는데 고칠 자리가 아니다.
+[[tool.mypy.overrides]]
+module = ["matcore.inverse.bend_plastic"]
+disable_error_code = ["assignment"]
 
 # pyarrow 는 py.typed 를 배포하지 않는다(25.x 기준). 곡선 직렬화 한 파일에서만 쓴다.
 [[tool.mypy.overrides]]
