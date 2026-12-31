@@ -36,14 +36,18 @@ ROLLERS = {"support_radius": 0.002, "nose_radius": 0.002}
 URL = "/api/composite/inverse-runs"
 
 
-def _tra(*, straight: bool = False) -> bytes:
-    """처짐계가 있는 3점 굽힘 파일 — 탄성 70 GPa 로 오르다 눕는다."""
-    x = np.linspace(0, 0.002, 200)
+def _tra(*, straight: bool = False, fast: bool = False) -> bytes:
+    """처짐계가 있는 3점 굽힘 파일 — 탄성 70 GPa 로 오르다 눕는다. `fast` 는 저장 빈도가 높은
+    기록 — 앞 30행이 0 이고 0.001 mm 눈금이라 같은 처짐이 이어진다."""
+    x = np.linspace(0, 0.002, 4000 if fast else 200)
     slope = 4 * 70e9 * WIDTH * THICK**3 / SPAN**3
     limit = 1.4 * 2 * 150e6 * WIDTH * THICK**2 / (3 * SPAN)
     y = slope * x
     if not straight:
         y = y / (1 + (y / limit) ** 4) ** 0.25 * (1 + 20 * x)
+    if fast:
+        x = np.r_[np.zeros(30), np.round(x / 1e-6) * 1e-6]
+        y = np.r_[np.zeros(30), y]
     rows = "\n".join(
         f"{b:.8g},{a * 1.02e3:.8g},{a * 1e3:.8g}" for a, b in zip(x, y, strict=True)
     )
@@ -390,6 +394,18 @@ class Test끝까지:
         )
         assert deck.status_code == 200, deck.text
         assert "*MAT_PIECEWISE_LINEAR_PLASTICITY" in deck.text or "*MAT_024" in deck.text
+
+    def test_앞이_0_인_파일도_끝까지_맞춘다(
+        self, client: TestClient, db: Session, admin_headers: dict[str, str]
+    ) -> None:
+        run_id = _bend(client, db, admin_headers, data=_tra(fast=True))
+        ready = _ready(client, admin_headers, run_id)
+        assert ready["problem"] is None and ready["suggested_laws"]
+        made = _start(client, admin_headers, run_id)
+        assert worker.run_once(db) is True
+        done = client.get(f"{URL}/{made['id']}", headers=admin_headers).json()
+        assert done["status"] == "done", done["message"]
+        assert max(done["trials"][0]["measured"]["x"]) == pytest.approx(0.002, rel=0.01)
 
     def test_기준_밖이면_등록하지_않고_비교는_남긴다(
         self,

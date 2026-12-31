@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from matcore import slopes
 from matcore.inverse import engine, launch
 
 PROCEDURE = "bending.3point@1"
@@ -162,14 +163,14 @@ def estimate(setup: Setup) -> dict[str, float]:
     if slope <= 0:
         raise InverseError("하중이 처짐과 함께 늘지 않습니다 — 하중과 처짐 채널을 확인하세요.")
     strain = strain + start / slope  # 처짐의 영점 — 처음 닿을 때의 늘어짐을 뺀다
-    bent = np.flatnonzero(
-        (stress < 0.97 * slope * strain) & (stress > 0.3 * top) & (strain > 0)
-    )
-    if bent.size == 0:
+    bent = slopes.first_reach(
+        (stress < 0.97 * slope * strain) & (stress > 0.3 * top) & (strain > 0), 1
+    )  # 저장 빈도가 높으면 잡음 한 점이 먼저 걸린다 — 이어서 벗어난 자리를 본다
+    if bent is None:
         raise InverseError(
             "하중-처짐이 끝까지 곧습니다 — 항복이 보이지 않아 소성 곡선을 찾을 수 없습니다."
         )
-    first = float(stress[bent[0]])
+    first = float(stress[bent])
     end = max(top / 1.4, 1.02 * first)
     reach = max(float(strain.max()) - end / slope, 1e-3)
     modulus = (setup.youngs_modulus or 0) * _PA_TO_MPA or float(slope)
