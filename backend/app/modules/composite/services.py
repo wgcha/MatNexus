@@ -41,6 +41,8 @@ TEST_TYPE = "flexural"
 #: 심장 박동이 이만큼 없으면 그 워커는 죽은 것으로 본다. 도는 동안은 2초마다 뛴다.
 STALE_AFTER = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
+#: 판정에 보는 인장 시험 수 — 최근 것부터.
+MAX_TENSILE = 5
 
 PLUGIN = "inverse.three_point_bend"
 LABEL = "역공학 처리 (3점 굽힘)"
@@ -247,6 +249,46 @@ def setup_of(
     )
 
 
+def _material_name(db: Session, run: TestRun) -> str:
+    material = material_of(db, run)
+    return material.record_name if material else ""
+
+
+def _tensile_curves(db: Session, run: TestRun) -> list[law_book.TensileCurve]:
+    """같은 재료의 채택한 인장 결과 — 경화의 모양을 곧바로 보여 주므로 판정에 먼저 쓴다."""
+    material = material_of(db, run)
+    if material is None:
+        return []
+    rows = db.execute(
+        select(TestRun.record_name, ProcessingResult.storage_path, ProcessingResult.columns)
+        .join(ProcessingResult, ProcessingResult.id == TestRun.adopted_result_id)
+        .join(TestType, TestType.id == TestRun.test_type_id)
+        .join(Specimen, Specimen.id == TestRun.specimen_id)
+        .join(Sample, Sample.id == Specimen.sample_id)
+        .where(
+            Sample.material_id == material.id,
+            TestType.key == "tensile",
+            TestRun.deleted_at.is_(None),
+        )
+        .order_by(TestRun.created_at.desc())
+        .limit(MAX_TENSILE)
+    ).all()
+    found = []
+    for name, path, columns in rows:
+        if not {"strain_true_plastic", "stress_true"} <= set(columns or []):
+            continue
+        read = curves.read_columns(filestore.read_bytes(path))
+        pairs = [
+            (float(a), float(b))
+            for a, b in zip(read["strain_true_plastic"], read["stress_true"], strict=True)
+            if a is not None and b is not None
+        ]
+        if pairs:
+            x, y = zip(*pairs, strict=True)
+            found.append(law_book.TensileCurve(name, x, y))
+    return found
+
+
 @dataclass(frozen=True)
 class Readiness:
     inputs: list[Input]
@@ -254,26 +296,34 @@ class Readiness:
     verdict: law_book.Verdict | None
 
 
+def _judge(
+    db: Session, run: TestRun, measured: Measured, values: Mapping[str, float]
+) -> law_book.Verdict | None:
+    if not {"span", "width", "thickness"} <= values.keys():
+        return None
+    return law_book.judge(
+        deflection=measured.deflection,
+        force=measured.force,
+        span=values["span"],
+        width=values["width"],
+        thickness=values["thickness"],
+        youngs_modulus=_flexural_modulus(db, run),
+        tensile=_tensile_curves(db, run),
+        material_name=_material_name(db, run),
+    )
+
+
 def readiness(db: Session, run: TestRun) -> Readiness:
     inputs, problem = gather(db, run)
     problem = problem or solver_problem()
-    verdict = None
-    if problem is None:
-        try:
-            measured = measured_of(db, run)
-        except (NotFound, three_point.InverseError) as exc:
-            return Readiness(inputs, str(getattr(exc, "message", exc)), None)
-        values = {one.key: one.value for one in inputs if one.value is not None}
-        if {"span", "width", "thickness"} <= values.keys():
-            verdict = law_book.judge(
-                deflection=measured.deflection,
-                force=measured.force,
-                span=values["span"],
-                width=values["width"],
-                thickness=values["thickness"],
-                youngs_modulus=_flexural_modulus(db, run),
-            )
-    return Readiness(inputs, problem, verdict)
+    if problem:
+        return Readiness(inputs, problem, None)
+    try:
+        measured = measured_of(db, run)
+    except (NotFound, three_point.InverseError) as exc:
+        return Readiness(inputs, str(getattr(exc, "message", exc)), None)
+    values = {one.key: one.value for one in inputs if one.value is not None}
+    return Readiness(inputs, None, _judge(db, run, measured, values))
 
 
 def active_run(db: Session, test_run_id: uuid.UUID) -> InverseRun | None:
@@ -331,16 +381,18 @@ def create(
     values = {one.key: float(one.value or 0) for one in inputs}
     _check(values)
 
+    measured = measured_of(db, run)
+    # 시편 치수를 방금 받았으면 화면이 물어볼 때는 판정할 수 없었다 — 채운 값으로 다시 본다.
+    verdict = ready.verdict or _judge(db, run, measured, values)
     chosen: tuple[str, ...]
     reasons: tuple[str, ...]
     if law:
         chosen, source, reasons = (law,), "person", ("사람이 골랐습니다.",)
-    elif ready.verdict:
-        chosen, source, reasons = ready.verdict.laws, "expert", ready.verdict.reasons
+    elif verdict:
+        chosen, source, reasons = verdict.laws, "expert", verdict.reasons
     else:
         raise _bad("MNX-COMPOSITE-0006", "경화식을 골라야 합니다.")
 
-    measured = measured_of(db, run)
     try:
         # 못 돌릴 곡선(곧은 직선 · 점 모자람)은 줄을 서기 전에 거절한다.
         for one in chosen:
@@ -379,7 +431,12 @@ def create(
         law_source=source,
         law_reasons=list(reasons),
         law_verdict=(
-            {"starts": ready.verdict.starts, **ready.verdict.record} if ready.verdict else None
+            {
+                **verdict.record,
+                "starts": {key: dict(value) for key, value in verdict.starts.items()},
+            }
+            if verdict
+            else None
         ),
         inputs=[one.as_dict() for one in inputs],
         solver=get_settings().inverse_solver,
@@ -527,7 +584,7 @@ def execute(db: Session, item: InverseRun) -> None:
     if outcomes[-1].status == "cancelled":
         item.status = "cancelled"
     elif passed:
-        best = min(passed, key=lambda one: one.error)
+        best = best_of(passed)
         item.result_id = _register(db, item, run, best, measured).id
         item.status = "done"
     else:
@@ -548,6 +605,15 @@ def fail(db: Session, item: InverseRun, error: str, *, final: bool = False) -> N
         item.status = "queued"
         item.message = f"다시 시도합니다 — {error}"
     db.commit()
+
+
+def best_of(passed: list[three_point.Outcome]) -> three_point.Outcome:
+    """등록할 식 하나. 차이가 작으면 먼저 돌린 식(전문가가 유리하다고 본 것)을 지킨다."""
+    best = passed[0]
+    for one in passed[1:]:
+        if one.error < best.error - law_book.TIE_PERCENT:
+            best = one
+    return best
 
 
 def _register(

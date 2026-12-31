@@ -16,7 +16,7 @@ target-version = "py312"
 src = [".", "scripts"]
 # Ansys Mechanical 이 IronPython 2.7 로 돌리는 파일이다(ADR 0099) — 우리 판의 문법으로 고치면 거기서
 # 안 돈다. Abaqus 플러그인도 Python 2.7 과 3.10 양쪽에서 돈다(ADR 0100).
-# `vendor` 는 다른 저장소의 사본이다(ADR 0110) — 글자 하나도 고치지 않는다.
+# `vendor` 는 다른 저장소의 사본이다 — 원본과 바이트까지 같아야 해서 손대지 않는다(ADR 0111).
 extend-exclude = ["app/modules/fitting/mechanical", "app/modules/fitting/abaqus_cae", "vendor"]
 
 [tool.ruff.lint]
@@ -80,6 +80,11 @@ ignore_missing_imports = true
 # 경계 있는 적합을 직접 짜면 조용히 틀린 답에 수렴하는 쪽이 훨씬 위험하다.
 [[tool.mypy.overrides]]
 module = ["scipy.*"]
+ignore_missing_imports = true
+
+# 스텁을 따로 깔지 않는다 — matfit 사본의 카탈로그를 읽는 한 곳에서만 쓴다.
+[[tool.mypy.overrides]]
+module = ["yaml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

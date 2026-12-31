@@ -162,7 +162,8 @@ class Test준비:
         assert inputs["density"]["value"] == pytest.approx(2700)
         assert [key for key, one in inputs.items() if one["value"] is None] == list(ROLLERS)
         assert [one["key"] for one in ready["laws"]] == ["swift", "hs"]
-        assert ready["suggested_laws"] == []  # 재료 전문가가 아직 없다 — 사람이 고른다
+        # 재료 전문가가 곡선을 보고 식을 고르고 까닭을 말한다.
+        assert ready["suggested_laws"] and ready["law_reasons"]
         assert ready["simulated_solver"] is True
 
     def test_굽힘이_아니면_단추가_없다(
@@ -233,7 +234,6 @@ class Test시작:
         run_id = _bend(client, db, admin_headers)
         code, said = _refused(client, admin_headers, run_id, inputs={})
         assert code == "MNX-COMPOSITE-0005" and "받침 롤러 반지름" in said
-        assert _refused(client, admin_headers, run_id, law=None)[0] == "MNX-COMPOSITE-0006"
         in_mm = {"support_radius": 2.0, "nose_radius": 2.0}
         assert _refused(client, admin_headers, run_id, inputs=in_mm)[0] == "MNX-COMPOSITE-0008"
         assert db.get(TestRun, uuid.UUID(run_id)).conditions == {}  # type: ignore[union-attr]
@@ -254,6 +254,29 @@ class Test시작:
         again = client.post(f"{URL}/{first['id']}/cancel", headers=admin_headers)
         assert again.json()["error"]["code"] == "MNX-COMPOSITE-0012"
 
+    def test_판정이_없으면_사람이_골라야_한다(
+        self,
+        client: TestClient,
+        db: Session,
+        admin_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(law_book, "judge", lambda **_: None)
+        run_id = _bend(client, db, admin_headers)
+        assert _ready(client, admin_headers, run_id)["suggested_laws"] == []
+        assert _refused(client, admin_headers, run_id, law=None)[0] == "MNX-COMPOSITE-0006"
+
+    def test_치수를_방금_받았으면_그_값으로_판정한다(
+        self, client: TestClient, db: Session, admin_headers: dict[str, str]
+    ) -> None:
+        run_id = _bend(
+            client, db, admin_headers, dimensions={"thickness": THICK, "span": SPAN}
+        )
+        assert _ready(client, admin_headers, run_id)["suggested_laws"] == []
+        typed = {**ROLLERS, "width": WIDTH, "total_length": 0.050}
+        made = _start(client, admin_headers, run_id, law=None, inputs=typed)
+        assert made["law_source"] == "expert" and made["law_reasons"]
+
     def test_판정이_있으면_그_식과_까닭을_남긴다(
         self,
         client: TestClient,
@@ -261,7 +284,7 @@ class Test시작:
         admin_headers: dict[str, str],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """재료 전문가가 들어올 자리 — 식 · 까닭 · 판정 원문이 실행 기록에 남는다."""
+        """식 · 까닭 · 판정 원문이 실행 기록에 남는다."""
         verdict = law_book.Verdict(
             laws=("hs", "swift"),
             reasons=("기울기가 눕습니다.",),
@@ -403,6 +426,37 @@ class Test끝까지:
         assert (got["status"], got["result_id"]) == ("blocked", None)
         assert got["trials"][0]["simulated"]["y"] == [0.0, 13.0]
         assert "기준" in got["message"]
+
+
+def _passed(law: str, error: float) -> three_point.Outcome:
+    return three_point.Outcome("passed", law, metrics=({"error_pct": error},))
+
+
+def test_식_둘의_차이가_작으면_전문가가_먼저_꼽은_것을_지킨다() -> None:
+    """Hockett-Sherby 는 계수가 하나 많아 늘 조금은 더 잘 맞는다."""
+    assert services.best_of([_passed("swift", 5.0), _passed("hs", 4.0)]).law == "swift"
+    assert services.best_of([_passed("swift", 9.0), _passed("hs", 4.0)]).law == "hs"
+
+
+def test_곡선을_곧바로_판정에_넘긴다() -> None:
+    """멈추지 않고 오르는 인장 곡선 — 인장을 먼저 보고, 시작값은 matfit 단위로 온다."""
+    strain = np.linspace(0.002, 0.3, 80)
+    tensile = law_book.TensileCurve(
+        "인장", strain.tolist(), (600e6 * (0.01 + strain) ** 0.25).tolist()
+    )
+    x = np.linspace(0, 0.002, 200)
+    found = law_book.judge(
+        deflection=x.tolist(),
+        force=(1e5 * x).tolist(),
+        span=SPAN,
+        width=WIDTH,
+        thickness=THICK,
+        youngs_modulus=None,
+        tensile=[tensile],
+    )
+    assert found is not None and found.laws[0] == "swift"
+    assert found.starts["swift"]["swift_k"] == pytest.approx(600, rel=0.05)
+    assert found.record["evidence"]
 
 
 class Test워커:
