@@ -36,11 +36,10 @@ from app.modules.viscoelastic.models import MasterCurve, PronyFit
 from app.shared import curvedata, filestore, holds, permissions, specimen_size
 from app.shared.errors import AppError, NotFound
 from matcore import curves as curvekit
-from matcore import groups, inverse, registry, viscoelastic
+from matcore import groups, registry, viscoelastic
 from matcore import prony as pronykit
 from matcore.groups import prony as _prony_group  # noqa: F401  (등록시킨다)
 from matcore.groups import rate as rate_group
-from matcore.inverse import bending as _bending  # noqa: F401  (등록시킨다)
 from matcore.processing.tensile import PLASTIC_STRAIN, TRUE_STRESS
 
 #: 구성원을 모으는 법. 플러그인 id → 함수.
@@ -982,11 +981,6 @@ def create(
     db.add(row)
     db.flush()
     return row
-
-
-def inverse_ids() -> set[str]:
-    """등록된 역공학 절차의 id."""
-    return {one.id for one in groups.groupings() if inverse.is_inverse(one)}
 
 
 def of_material(db: Session, material_id: uuid.UUID) -> list[GroupResult]:

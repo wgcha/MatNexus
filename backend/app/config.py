@@ -162,6 +162,26 @@ class Settings(BaseSettings):
     """SP 에서 발급한 **`core:read`** 토큰(지침서 §4.1 — 공개한 코어 타입만 읽는다).
     로그 · 응답에 싣지 않는다."""
 
+    # --- 역공학 처리 (선택, 2026-12-31, ADR 0110) --------------------------------------
+    #
+    # 비워 두면 「역공학 처리」 단추가 꺼진 까닭을 말하고, 나머지는 그대로다. 해석은
+    # `run_inverse_worker.py` 가 따로 돈다 — 한 건이 몇 시간이라 작업 큐의 워커에 태우면 그동안
+    # 파싱 · 처리 · 알림이 멈춘다.
+
+    inverse_solver: str = "off"
+    """`off` · `lsdyna` · `mock`. `mock` 은 가상 솔버다 — 값이 재료의 것이 아니므로 운영
+    (`app_env=production`)에서는 켜지지 않는다."""
+    inverse_solver_command: str = ""
+    """LS-DYNA 를 부르는 파일. 비우면 matfit 이 쓰는 `run_lsdyna_mpp.bat`(ANSYS v252 기본
+    경로)."""
+    inverse_solver_ncpu: int = 2
+    """해석 하나가 쓰는 코어."""
+    inverse_solver_parallel: int = 2
+    """한꺼번에 돌리는 해석 수. `ncpu x parallel` 이 라이선스 코어 수를 넘으면 안 된다."""
+    inverse_work_dir: Path | None = None
+    """해석 파일이 쌓이는 폴더. 비우면 파일 저장소 옆의 `inverse` — 저장소 안에 두면 오펀
+    정리가 지운다."""
+
     # --- 의미 검색 --------------------------------------------------------
     #
     # **셋 다 없어도 검색은 돈다.** 「일치·포함·비슷」 은 DB 만으로 돌고, 여기 것들이

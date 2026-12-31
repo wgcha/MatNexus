@@ -97,7 +97,7 @@ export function SamplePicker({
 }
 
 /** 재료 찾기 — 이름·등급으로 검색해 하나 고른다. */
-export function MaterialPicker({
+function MaterialPicker({
   idPrefix,
   value,
   onChange,

@@ -30,6 +30,7 @@ from app.modules.catalog.taxonomy_models import (
     PropertyGroupMember,
 )
 from app.modules.commissions.models import Commission, CommissionEvent, CommissionItem
+from app.modules.composite.models import InverseRun
 from app.modules.fitting.models import (
     CardBlock,
     ExportFormatHold,
@@ -121,6 +122,7 @@ __all__ = [
     "Instrument",
     "InstrumentCapability",
     "IntegrationConnection",
+    "InverseRun",
     "Job",
     "Material",
     "MaterialApprovalRequest",

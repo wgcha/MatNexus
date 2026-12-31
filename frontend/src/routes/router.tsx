@@ -106,10 +106,6 @@ const PurposeSettingsPage = lazy(() => import('@/modules/easy/PurposeSettingsPag
 const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
 const CompositeOverviewPage = lazy(() => import('@/modules/composite/CompositeOverviewPage'))
-const InversePage = lazy(() => import('@/modules/composite/InversePage'))
-const InverseRunPage = lazy(() => import('@/modules/composite/InverseRunPage'))
-const EstimatedPage = lazy(() => import('@/modules/composite/EstimatedPage'))
-const EstimatedDetailPage = lazy(() => import('@/modules/composite/EstimatedDetailPage'))
 
 /**
  * **첫 화면은 일반 모드다**(ADR 0097). 고급 · 관리를 한 번이라도 고른 브라우저에서는 기존
@@ -255,12 +251,8 @@ export const router = createBrowserRouter([
           // 측정법 — 「그 물성은 무엇으로 재는가」 (MaterialTwin 이식 4단계).
           { path: 'metrology', element: <MetrologyPage /> },
 
-          // 복합 물성 영역 — 개요와 역공학 두 화면만 진짜이고 나머지는 자리다(ADR 0026 · 0110).
+          // 복합 물성 영역 — 개요 하나만 진짜 화면이고 나머지는 자리다(ADR 0026).
           { path: 'composite', element: <CompositeOverviewPage /> },
-          { path: 'composite/inverse', element: <InversePage /> },
-          { path: 'composite/inverse/:runId', element: <InverseRunPage /> },
-          { path: 'composite/estimated', element: <EstimatedPage /> },
-          { path: 'composite/estimated/:runId', element: <EstimatedDetailPage /> },
           ...compositeStubs,
 
           // 내 활동 — 「내 작업함」 은 뺐다(navigation.ts). 옛 주소는 홈으로 간다.

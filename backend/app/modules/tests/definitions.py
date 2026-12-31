@@ -233,6 +233,10 @@ BUILTIN_TEST_TYPES: list[dict[str, Any]] = [
         "conditions": [
             ("temperature", "시험 온도", "number", "temperature", "K", None, False),
             ("test_speed", "시험 속도", "number", "velocity", "m/s", None, False),
+            # 역공학 처리(ADR 0110)가 롤러를 해석 모델로 만든다. 규격이 정하는 값이 아니라
+            # 지그의 것이라 시편이 아니라 시험에 적는다.
+            ("support_radius", "받침 롤러 반지름", "number", "length", "m", None, False),
+            ("nose_radius", "누름 롤러 반지름", "number", "length", "m", None, False),
             ("testing_group", "시험 그룹", "text", None, None, None, False),
         ],
     },

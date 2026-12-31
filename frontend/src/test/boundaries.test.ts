@@ -28,25 +28,6 @@ const MODULES = path.join(SRC, 'modules')
  * 것은 도메인상 자연스럽다 — 재료 모듈이 그 선택기를 제공하고 시험이 조립한다.
  */
 const ALLOWED: Record<string, { to: string; why: string }[]> = {
-  // **역공학은 재료의 시험에서 시작해 카드로 끝난다**(ADR 0110). 그 사이의 실행 · 추정값만 제 것이다.
-  composite: [
-    {
-      to: 'materials',
-      why: '돌리기 · 메모 · 지우기는 묶음 결과와 같은 API(`groupsApi`)다 — 저장하는 표가 하나라서다. 고른 재료의 타입도 거기 것이다.',
-    },
-    {
-      to: 'tests',
-      why: '넣을 시험 목록은 시험 모듈의 API 고, 하중-처짐과 소성 곡선은 같은 `CurveChart` 로 그린다.',
-    },
-    {
-      to: 'fitting',
-      why: '추정값으로 카드를 만드는 창(`CardFromDialog`)과 API 는 카드 모듈의 것이다. 묶음에서 만드는 카드와 같은 길이다.',
-    },
-    {
-      to: 'commissions',
-      why: '재료 하나 고르기(`MaterialPicker`)를 그대로 쓴다. 두 벌이면 재료를 찾는 규칙이 갈린다.',
-    },
-  ],
   // **일반 모드는 조립만 한다**(ADR 0097). 재료를 찾아 카드를 받기까지를 한 줄로 이은 화면이라
   // 네 모듈의 API 를 차례로 부른다. 제 자료(표)는 하나도 없다.
   easy: [

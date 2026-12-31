@@ -1,14 +1,13 @@
 /**
- * 복합 물성 — 영역의 홈이자, **나머지 화면의 설계를 논의하는 자리.**
+ * 복합 물성 — 영역의 홈이자, **지금은 설계 논의의 자리.**
  *
- * 화면이 거의 없는 영역에 스위치만 두면 「고장난 것」 처럼 보인다. 그래서 이
+ * 화면이 하나도 없는 영역에 스위치만 두면 「고장난 것」 처럼 보인다. 그래서 이
  * 화면이 먼저 선다 — 이 영역이 재료 물성과 무엇이 다른지, 어떤 화면이 어느
  * 단계에 오는지, 그 전에 무엇을 확인해야 하는지. 사이드바의 항목 목록
  * (`navigation.ts`)을 그대로 읽으므로, 메뉴와 이 화면이 서로 다른 말을 할 수 없다.
  *
  * 스키마는 ADR 0026 이 제안이고, MX 의 현행 시험 데이터 체계를 확인한 뒤 확정된다.
- * **그 전에 만드는 화면은 짐작이다** — 그래서 나머지는 자리뿐이다. 단일 재료의 역공학은 그 답을
- * 기다리지 않아도 돼 먼저 만들었다(ADR 0110).
+ * **그 전에 만드는 화면은 짐작이다** — 그래서 여기 있는 것은 자리뿐이다.
  */
 
 import { ArrowRight, Construction } from 'lucide-react'
@@ -59,12 +58,11 @@ export default function CompositeOverviewPage() {
       <div className="border-muted-foreground/30 bg-muted/40 flex items-start gap-3 rounded-md border border-dashed p-4 text-sm">
         <Construction className="text-muted-foreground mt-0.5 size-4 shrink-0" />
         <div>
-          <p className="font-medium">단일 재료의 역공학만 됩니다. 나머지는 화면 자리입니다.</p>
+          <p className="font-medium">지금은 화면 자리만 있습니다 — 설계 논의용.</p>
           <p className="text-muted-foreground mt-1">
-            {screens.length}개 화면 중 {done}개 구현. 3점 굽힘에서 소성 표를 추정하는
-            「역공학 실행」 과 「추정 물성」 을 쓸 수 있습니다. 나머지 스키마는 ADR 0026 이
-            제안이고, MX 의 현행 시험 데이터 체계(부품 코드·시험 종류·조건·판정·성적서)를
-            확인한 뒤 확정합니다.
+            {screens.length}개 화면 중 {done}개 구현. 스키마는 ADR 0026 이 제안이고, MX 의 현행
+            시험 데이터 체계(부품 코드·시험 종류·조건·판정·성적서)를 확인한 뒤 확정합니다. 그
+            전에 만드는 화면은 짐작이라, 메뉴와 이 개요만 먼저 세웠습니다.
           </p>
         </div>
       </div>

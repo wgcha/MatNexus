@@ -26,6 +26,7 @@ from app.modules.auth import routes as auth_routes
 from app.modules.catalog import routes as catalog_routes
 from app.modules.catalog import taxonomy_routes as catalog_taxonomy_routes
 from app.modules.commissions import routes as commissions_routes
+from app.modules.composite import routes as composite_routes
 from app.modules.fitting import blocks as fitting_blocks
 from app.modules.fitting import card_updates as fitting_card_updates
 from app.modules.fitting import plugin_routes as fitting_plugin_routes
@@ -126,6 +127,7 @@ def _api_router() -> APIRouter:
     router.include_router(notices_routes.router)
     router.include_router(voc_routes.router)
     router.include_router(commissions_routes.router)
+    router.include_router(composite_routes.router)
     router.include_router(catalog_routes.router)
     router.include_router(catalog_taxonomy_routes.router)
     router.include_router(catalog_taxonomy_routes.feed_router)

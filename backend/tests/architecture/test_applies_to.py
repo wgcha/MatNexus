@@ -116,8 +116,6 @@ SAME_SHAPE_AS_TENSILE = {
     "compression.toe_compensation",
     # 폼 압축 곡선 묶음(2026-10-20) — 구성원이 압축 처리의 열이라 같은 이유로 키로만.
     "compression.foam",
-    # 3점 굽힘 탄소성 역공학(2026-12-30) — 구성원이 굽힘 처리의 열이라 같은 이유로 키로만.
-    "bending.3point.plastic",
     # 박리 · 이탈력(2026-10-20) — 하중 · 변위는 인장과 같은 모양이라 키로만 거른다.
     "adhesion.peel",
     "adhesion.summary",

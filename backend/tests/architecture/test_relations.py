@@ -169,6 +169,9 @@ EXCLUDED_TABLES: dict[str, str] = {
     "refresh_tokens": 사람,
     "users": 사람,
     "workspace_members": 사람,
+    # 역공학 실행(ADR 0110) — 몇 시간 도는 일의 진행 기록이다. 낸 값은 그 시험의 처리 결과로
+    # 등록되고(`processing_results` 가 마디다), 무엇으로 냈는지는 그 결과의 단계에 적힌다.
+    "inverse_runs": "진행 기록 — 결과는 처리 결과 마디가 말한다",
     "notice_reads": 알림,
     "notices": 알림,
     # 넣은 공지 씨앗 키의 기억(2026-11-15) — 배포가 같은 안내를 두 번 안 넣으려는 장부다.

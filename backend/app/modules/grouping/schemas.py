@@ -31,9 +31,6 @@ class GroupingParamOut(BaseModel):
     """고른 값의 설명. **화면은 고른 것만 보인다** — 셋을 한 줄에 이어 적으면
     지금 무엇을 고른 것인지 눈으로 찾아야 한다."""
     help: str | None = None
-    unit: str | None = None
-    required: bool = False
-    """비우면 계산이 거절한다 — 화면이 고르기 전에 단추를 막는다."""
 
 
 class GroupingProducedOut(BaseModel):
@@ -77,11 +74,6 @@ class GroupingSpecOut(BaseModel):
     화면은 이것을 보고 「카드 생성」 을 세운다(`/fitting/cards/from-group`). 속도·점탄성
     처럼 제 경로가 있는 것은 결과의 모양으로 따로 안다."""
 
-    version: str = "1"
-    verification: str | None = None
-    """역공학 절차가 **무엇으로 확인됐고 무엇이 남았는지**. 화면이 「검증 전」 옆에 그대로
-    적는다. 재료 화면의 묶음은 비어 있다."""
-
 
 class GroupNoteRequest(BaseModel):
     """묶음 결과에서 고칠 수 있는 것은 메모뿐이다. 값·멤버·옵션은 그때의 계산 그대로 남는다."""
@@ -121,71 +113,3 @@ class GroupResultOut(BaseModel):
     created_at: datetime
     access: EditAccessOut | None = None
     """지금 이 사람이 고칠 수 있나 — 못 하면 누구에게 물으면 되는지(ADR 0035)."""
-
-
-class InverseLayerOut(BaseModel):
-    """구성의 층 하나. 지금 절차는 한 층(시편 전체)뿐이다 — 오픈셀처럼 층이 여럿인 구성이 오면
-    같은 칸에 층마다 한 줄이 선다(ADR 0026)."""
-
-    position: int
-    material_id: uuid.UUID
-    material_name: str
-    thickness: float | None = None
-    estimated: bool = True
-    """이 층의 물성을 찾았나. 아니면 알려진 값으로 고정한 층이다."""
-
-
-class InverseFixedOut(BaseModel):
-    """맞추지 않고 정해 둔 것 하나와 그 출처."""
-
-    label: str
-    value: float | None = None
-    text: str | None = None
-    si_unit: str | None = None
-    source: str
-
-
-class InverseCardOut(BaseModel):
-    id: uuid.UUID
-    label: str
-
-
-class InverseRunRow(BaseModel):
-    """역공학 실행 한 줄 — 목록용. **곡선은 안 싣는다**(시편마다 수백 점)."""
-
-    id: uuid.UUID
-    material_id: uuid.UUID
-    material_name: str
-    procedure: str
-    """`bending.3point.plastic@1` — 어느 절차의 몇 판으로 냈나."""
-    label: str
-    verification: str | None = None
-    test_count: int
-    layers: list[InverseLayerOut]
-    fixed: list[InverseFixedOut]
-    values: dict[str, float]
-    warning_count: int
-    cards: list[InverseCardOut]
-    note: str | None = None
-    created_by_name: str | None = None
-    created_at: datetime
-
-
-class InverseRunPage(BaseModel):
-    items: list[InverseRunRow]
-    total: int
-    limit: int
-    offset: int
-
-
-class InverseRunOut(InverseRunRow):
-    """역공학 실행 하나 — 하중-처짐 비교와 소성 표까지."""
-
-    plugin_id: str
-    options: dict[str, Any]
-    members: list[dict[str, Any]]
-    makes_values: list[GroupingProducedOut]
-    makes_card: bool = False
-    detail: dict[str, Any]
-    warnings: list[str]
-    access: EditAccessOut | None = None
