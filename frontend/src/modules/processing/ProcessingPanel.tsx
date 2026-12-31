@@ -36,6 +36,7 @@ import {
 } from 'lucide-react'
 
 import { RecipePicker } from '@/modules/processing/RecipePicker'
+import { InverseButton, InverseProgress, useInverseAction } from '@/modules/composite/InverseAction'
 import { CurveChart } from '@/modules/tests/CurveChart'
 import {
   isOptionalReference,
@@ -225,6 +226,7 @@ export function ProcessingPanel({
   onSaved,
 }: Props) {
   const catalog = useResource(() => processingApi.steps(testTypeKey), [testTypeKey])
+  const inverse = useInverseAction(testRunId, testTypeKey === 'flexural', onSaved)
   const [steps, setSteps] = useState<RecipeStep[]>([])
   const [result, setResult] = useState<ProcessingPreview | null>(null)
   const [error, setError] = useState<Error | null>(null)
@@ -764,10 +766,12 @@ export function ProcessingPanel({
               레시피로 저장
             </Button>
           )}
+          <InverseButton action={inverse} />
         </div>
       </div>
 
       <ErrorNotice error={catalog.error ?? error} className="mb-3" />
+      <InverseProgress action={inverse} />
 
       {/* **이 시험이 무엇을 갖고 도는지 보인다.**
        *

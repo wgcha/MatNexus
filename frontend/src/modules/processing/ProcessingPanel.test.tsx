@@ -65,6 +65,12 @@ vi.mock('@/modules/processing/api', async (importOriginal) => ({
   },
 }))
 
+// 「역공학 처리」 는 자기 시험이 따로 본다(composite/InverseAction.test.tsx).
+vi.mock('@/modules/composite/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/composite/api')>()),
+  compositeApi: { readiness: () => Promise.resolve({ applies: false }) },
+}))
+
 vi.mock('@/modules/tests/api', () => ({
   testsApi: { instrumentDimensions: () => dimensions() },
 }))

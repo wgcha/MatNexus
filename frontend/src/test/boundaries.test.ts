@@ -157,7 +157,17 @@ const ALLOWED: Record<string, { to: string; why: string }[]> = {
       why: '앙상블 곡선도 곡선이라 같은 CurveChart 로 그린다. 처리 모듈이 같은 이유로 tests 를 부르는 것과 같다 — 차트를 shared 로 올리면 공통이 도메인을 알게 된다.',
     },
   ],
+  composite: [
+    {
+      to: 'tests',
+      why: '역공학의 하중-처짐 비교를 같은 `CurveChart` 로 그린다. processing · fitting · statistics 가 tests 를 부르는 것과 같은 까닭이다.',
+    },
+  ],
   processing: [
+    {
+      to: 'composite',
+      why: '굽힘시험의 「역공학 처리」 단추와 진행 띠(ADR 0110). 실제 사용은 「처리」 안의 단추 하나로 하기로 했고, 무엇을 묻고 어떻게 도는지는 역공학 실행의 주인인 composite 가 안다 — 처리 탭은 끼우기만 한다.',
+    },
     {
       to: 'ownership',
       why: '레시피의 「권한」 창(ADR 0035 3단계). 레시피는 부서의 규격이라 등록자가 부서에 편집을 준다 — 넘기는 창은 ownership 의 것이고 재료·시험 화면과 같은 것을 연다.',

@@ -58,7 +58,7 @@ export default function CompositeOverviewPage() {
       <div className="border-muted-foreground/30 bg-muted/40 flex items-start gap-3 rounded-md border border-dashed p-4 text-sm">
         <Construction className="text-muted-foreground mt-0.5 size-4 shrink-0" />
         <div>
-          <p className="font-medium">지금은 화면 자리만 있습니다 — 설계 논의용.</p>
+          <p className="font-medium">「역공학 실행」 말고는 화면 자리만 있습니다 — 설계 논의용.</p>
           <p className="text-muted-foreground mt-1">
             {screens.length}개 화면 중 {done}개 구현. 스키마는 ADR 0026 이 제안이고, MX 의 현행
             시험 데이터 체계(부품 코드·시험 종류·조건·판정·성적서)를 확인한 뒤 확정합니다. 그

@@ -106,6 +106,8 @@ const PurposeSettingsPage = lazy(() => import('@/modules/easy/PurposeSettingsPag
 const RequestInboxPage = lazy(() => import('@/modules/easy/RequestInboxPage'))
 const WorkspacesAdminPage = lazy(() => import('@/modules/workspaces/WorkspacesAdminPage'))
 const CompositeOverviewPage = lazy(() => import('@/modules/composite/CompositeOverviewPage'))
+const InverseRunsPage = lazy(() => import('@/modules/composite/InverseRunsPage'))
+const InverseRunPage = lazy(() => import('@/modules/composite/InverseRunPage'))
 
 /**
  * **첫 화면은 일반 모드다**(ADR 0097). 고급 · 관리를 한 번이라도 고른 브라우저에서는 기존
@@ -253,6 +255,8 @@ export const router = createBrowserRouter([
 
           // 복합 물성 영역 — 개요 하나만 진짜 화면이고 나머지는 자리다(ADR 0026).
           { path: 'composite', element: <CompositeOverviewPage /> },
+          { path: 'composite/inverse', element: <InverseRunsPage /> },
+          { path: 'composite/inverse/:runId', element: <InverseRunPage /> },
           ...compositeStubs,
 
           // 내 활동 — 「내 작업함」 은 뺐다(navigation.ts). 옛 주소는 홈으로 간다.
