@@ -31,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from matcore.inverse import engine
+from matcore.inverse import engine, launch
 
 PROCEDURE = "bending.3point@1"
 
@@ -92,6 +92,12 @@ class Solver:
 
     kind: str
     command: str = ""
+    """부르는 파일(배치). 있으면 이것만 쓴다 — MPI 도 그 안에서 정한다."""
+    executable: str = ""
+    """LS-DYNA 실행 파일. 있으면 명령을 여기서 만든다(`launch`)."""
+    mpiexec: str = ""
+    memory: str = "200m"
+    """LS-DYNA 의 `memory=` — 단위는 워드다(단정밀도 4 B · 배정밀도 8 B)."""
     ncpu: int = 2
     parallel: int = 1
     timeout_s: float = 7200.0
@@ -274,12 +280,17 @@ def _isolate(work: Path, solver: Solver) -> None:
     os.environ["AP_PKG_MATFIT_MACHINE_PROFILE"] = str(machine)
     mpp: dict[str, Any] = {
         "ncpu": solver.ncpu,
+        "memory": solver.memory,
         "max_parallel_jobs": solver.parallel,
         "job_timeout_s": solver.timeout_s,
     }
-    command = solver.command or str(engine.ENGINE_DIR / "dyna" / "run_lsdyna_mpp.bat")
-    batch = command.lower().endswith((".bat", ".cmd"))
-    mpp["solver_command"] = [*(("cmd", "/c") if batch else ()), command, "i={input}"]
+    if solver.executable and not solver.command:
+        mpp["solver_command"] = launch.command(solver.executable, solver.mpiexec)
+        launch.add_to_path(launch.library_folders(solver.mpiexec))
+    else:
+        command = solver.command or str(engine.ENGINE_DIR / "dyna" / "run_lsdyna_mpp.bat")
+        batch = command.lower().endswith((".bat", ".cmd"))
+        mpp["solver_command"] = [*(("cmd", "/c") if batch else ()), command, "i={input}"]
     machine.write_text(json.dumps({"execution": {"local_dyna_mpp": mpp}}), encoding="utf-8")
 
 
@@ -416,9 +427,13 @@ def _collect(app: Any, folder: Path, run_id: str, setup: Setup) -> Outcome:
     if summary.status == RunStatus.CANCELLED:
         return Outcome("cancelled", setup.law, "사람이 멈췄습니다.", done)
     result_file = folder / "results" / "stage1" / "stage_result.json"
-    if summary.status == RunStatus.FAILED or not result_file.exists():
-        return Outcome("failed", setup.law, _why(app, run_id), done)
-    result = json.loads(result_file.read_text(encoding="utf-8"))
+    result = (
+        json.loads(result_file.read_text(encoding="utf-8")) if result_file.exists() else {}
+    )
+    # 해석이 하나도 못 끝났으면 matfit 은 「기준 밖」 으로 닫고 가장 나은 값을 비워 둔다.
+    if summary.status == RunStatus.FAILED or not result.get("best_parameters"):
+        said = " ".join(one for one in (_why(app, run_id), _solver_said(folder)) if one)
+        return Outcome("failed", setup.law, said, done)
     best = {
         name.split(".", 1)[1]: float(value)
         for name, value in result["best_parameters"]["values"]
@@ -479,3 +494,17 @@ def _why(app: Any, run_id: str) -> str:
         if getattr(one, "detail", "")
     ]
     return said[-1] if said else "matfit 실행이 실패했습니다."
+
+
+def _solver_said(folder: Path) -> str:
+    """실패한 해석이 마지막으로 남긴 줄. MPI · 라이선스 문제는 여기에만 까닭이 있다."""
+    for log in sorted(
+        folder.glob("jobs/*/attempt-*/solver.std*.log"),
+        key=lambda one: one.stat().st_mtime,
+        reverse=True,
+    ):
+        lines = log.read_bytes().decode("utf-8", errors="replace").splitlines()
+        kept = [one.strip() for one in lines if one.strip()]
+        if kept:
+            return f"해석 프로그램의 마지막 말: {' / '.join(kept[-3:])[:400]}"
+    return ""

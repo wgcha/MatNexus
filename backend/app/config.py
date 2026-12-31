@@ -172,8 +172,14 @@ class Settings(BaseSettings):
     """`off` · `lsdyna` · `mock`. `mock` 은 가상 솔버다 — 값이 재료의 것이 아니므로 운영
     (`app_env=production`)에서는 켜지지 않는다."""
     inverse_solver_command: str = ""
-    """LS-DYNA 를 부르는 파일. 비우면 matfit 이 쓰는 `run_lsdyna_mpp.bat`(ANSYS v252 기본
-    경로)."""
+    """LS-DYNA 를 부르는 배치 파일. 있으면 아래 셋을 안 본다. 셋도 비우면 matfit 이 쓰는
+    `run_lsdyna_mpp.bat`(ANSYS v252 기본 경로)."""
+    inverse_solver_exe: str = ""
+    """LS-DYNA 실행 파일. 적으면 배치 파일 없이 바로 부른다."""
+    inverse_solver_mpiexec: str = ""
+    """MPP 실행 파일을 띄울 `mpiexec`. **실행 파일이 빌드된 MPI 의 것이어야 한다.**"""
+    inverse_solver_memory: str = "200m"
+    """LS-DYNA 의 `memory=`(워드). 배치 파일을 쓰면 그 안의 값이 쓰인다."""
     inverse_solver_ncpu: int = 2
     """해석 하나가 쓰는 코어."""
     inverse_solver_parallel: int = 2

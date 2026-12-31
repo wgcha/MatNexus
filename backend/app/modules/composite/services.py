@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import numpy as np
@@ -31,7 +31,7 @@ from app.modules.tests.models import TestRun, TestType
 from app.shared import curvedata, filestore, specimen_size
 from app.shared.errors import AppError, NotFound
 from matcore import curves, runtime
-from matcore.inverse import engine, three_point
+from matcore.inverse import engine, launch, three_point
 from matcore.parsers import Channel
 
 logger = logging.getLogger(__name__)
@@ -113,7 +113,9 @@ def solver_problem() -> str | None:
     """이 서버가 해석을 돌릴 수 있는가. 못 돌리면 까닭."""
     settings = get_settings()
     if settings.inverse_solver == "lsdyna":
-        return None
+        if settings.inverse_solver_command or not settings.inverse_solver_exe:
+            return None
+        return launch.problem(settings.inverse_solver_exe, settings.inverse_solver_mpiexec)
     if settings.inverse_solver == "mock" and settings.app_env != "production":
         return None
     return (
@@ -505,12 +507,27 @@ def work_dir(run_id: uuid.UUID) -> Path:
     return root / str(run_id)
 
 
-def _solver(kind: str) -> three_point.Solver:
+def _solver(item: InverseRun) -> three_point.Solver:
+    """이 실행의 해석 프로그램. **코어 수는 처음 돌 때의 것을 끝까지 쓴다.**
+
+    MPP 는 코어 수가 바뀌면 나눈 자리와 더하는 차례가 바뀌어 하중이 조금 달라진다 — 도중에
+    바뀌면 후보끼리의 비교가 흔들린다. 서버가 다시 떠서 이어 돌 때 설정이 달라졌을 수 있다.
+    """
     settings = get_settings()
+    if item.solver == "lsdyna" and "ncpu" not in item.engine:
+        named = settings.inverse_solver_command or settings.inverse_solver_exe
+        item.engine = {
+            **item.engine,
+            "ncpu": settings.inverse_solver_ncpu,
+            "executable": PureWindowsPath(named).name or "run_lsdyna_mpp.bat",
+        }
     return three_point.Solver(
-        kind=kind,
+        kind=item.solver,
         command=settings.inverse_solver_command,
-        ncpu=settings.inverse_solver_ncpu,
+        executable=settings.inverse_solver_exe,
+        mpiexec=settings.inverse_solver_mpiexec,
+        memory=settings.inverse_solver_memory,
+        ncpu=item.engine.get("ncpu", settings.inverse_solver_ncpu),
         parallel=settings.inverse_solver_parallel,
     )
 
@@ -555,6 +572,7 @@ def execute(db: Session, item: InverseRun) -> None:
     measured = measured_of(db, run, item.curve_key)
     starts = (item.law_verdict or {}).get("starts") or {}
 
+    solver = _solver(item)
     outcomes: list[three_point.Outcome] = []
     before = 0
     for law in item.laws:
@@ -569,7 +587,7 @@ def execute(db: Session, item: InverseRun) -> None:
         outcome = three_point.run(
             work_dir(item.id) / law,
             setup_of(values, measured, law, modulus, starts.get(law)),
-            _solver(item.solver),
+            solver,
             tick,
         )
         outcomes.append(outcome)
@@ -654,6 +672,15 @@ def _register(
                 "message": "가상 솔버로 돈 결과입니다 — 재료의 값이 아닙니다.",
             }
         )
+    if launch.is_single(item.engine.get("executable", "")):
+        warnings.append(
+            {
+                "source": "step",
+                "label": LABEL,
+                "message": "단정밀도 LS-DYNA 로 풀었습니다 — 계산 스텝이 수십만 번을 "
+                "넘는 해석이라 배정밀도와 한 번 견줘 봐야 합니다.",
+            }
+        )
     if measured.crosshead:
         warnings.append(
             {
@@ -710,6 +737,11 @@ def _register(
                         f"{COEFFICIENTS[key][0]} = {value:.5g}"
                         f"{'' if COEFFICIENTS[key][1] == '1' else ' ' + COEFFICIENTS[key][1]}"
                         for key, value in best.coefficients.items()
+                    ),
+                    *(
+                        [f"해석: {item.engine['executable']} · {item.engine['ncpu']}코어."]
+                        if "executable" in item.engine
+                        else []
                     ),
                     *(["앞서 채택한 결과의 값을 함께 실었습니다."] if carried else []),
                 ],

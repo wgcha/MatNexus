@@ -534,3 +534,37 @@ def test_목록은_상태와_시험으로_거른다(
     assert ids(test_run_id=run_id) == [made["id"]]
     assert ids(status="done") == []
     assert client.get(URL, params={"status": "?"}, headers=admin_headers).status_code == 422
+
+
+def test_실행_파일과_MPI_가_안_맞으면_단추가_까닭을_말한다(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exe = tmp_path / "ls-dyna_mpp_s_R17_impi2019.exe"
+    mpi = tmp_path / "Microsoft MPI" / "mpiexec.exe"
+    mpi.parent.mkdir()
+    exe.touch()
+    mpi.touch()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "inverse_solver", "lsdyna")
+    monkeypatch.setattr(settings, "inverse_solver_exe", str(exe))
+    monkeypatch.setattr(settings, "inverse_solver_mpiexec", str(mpi))
+    said = _ready(client, admin_headers, _bend(client, db, admin_headers))["problem"]
+    assert "Intel MPI 용" in said
+
+
+def test_코어_수와_실행_파일은_처음_돌_때의_것을_끝까지_쓴다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """이어서 도는 사이에 설정이 바뀌어도 한 역추정 안에서는 같은 코어 수여야 한다."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "inverse_solver_exe", r"D:\dyna\ls-dyna_mpp_s_R17_msmpi.exe")
+    monkeypatch.setattr(settings, "inverse_solver_ncpu", 4)
+    item = InverseRun(solver="lsdyna", engine={"version": "0", "commit": "0"})
+    assert services._solver(item).ncpu == 4
+    monkeypatch.setattr(settings, "inverse_solver_ncpu", 8)
+    assert services._solver(item).ncpu == 4
+    assert item.engine["executable"] == "ls-dyna_mpp_s_R17_msmpi.exe"

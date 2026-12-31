@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from matcore.inverse import engine, three_point
+from matcore.inverse import engine, launch, three_point
 from matcore.inverse.three_point import InverseError, Setup, Solver
 
 SPAN, WIDTH, THICK = 0.030, 0.010, 0.0015
@@ -150,3 +151,63 @@ def test_솔버_설정이_이_실행의_폴더에만_적힌다(tmp_path: Path) -
     assert mpp["solver_command"][:2] == ["cmd", "/c"]
     assert Path(mpp["solver_command"][2]).is_file()
     assert mpp["solver_command"][-1] == "i={input}"
+
+
+# --- LS-DYNA 를 띄우는 명령 ----------------------------------------------------------
+
+INTEL = "ls-dyna_mpp_s_R17_winx64_ifort190_avx2_impi2019.exe"
+MICROSOFT = "ls-dyna_mpp_s_R17_winx64_ifort190_avx2_msmpi.exe"
+
+
+def _files(tmp_path: Path, exe: str, mpi: str) -> tuple[str, str]:
+    launcher = tmp_path / mpi / "bin" / "mpiexec.exe"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    launcher.touch()
+    (tmp_path / exe).touch()
+    return str(tmp_path / exe), str(launcher)
+
+
+def test_실행_파일과_다른_MPI_는_돌리기_전에_말한다(tmp_path: Path) -> None:
+    said = launch.problem(*_files(tmp_path, INTEL, "Microsoft MPI"))
+    assert said and "Intel MPI 용인데" in said and "Microsoft MPI 의 것" in said
+    assert launch.problem(*_files(tmp_path, MICROSOFT, "Microsoft MPI")) is None
+    assert launch.problem(*_files(tmp_path, INTEL, "Intel")) is None
+    # 경로로 알 수 없으면 막지 않는다.
+    assert launch.problem(*_files(tmp_path, INTEL, "tools")) is None
+
+
+def test_없는_파일과_빠진_mpiexec_도_말한다(tmp_path: Path) -> None:
+    exe, _ = _files(tmp_path, INTEL, "Intel")
+    assert "mpiexec 경로가 필요" in (launch.problem(exe, "") or "")
+    assert "mpiexec 가 없습니다" in (launch.problem(exe, str(tmp_path / "no.exe")) or "")
+    assert "실행 파일이 없습니다" in (launch.problem(str(tmp_path / "no.exe"), "") or "")
+    smp = tmp_path / "ls-dyna_smp_d_R17.exe"
+    smp.touch()
+    assert launch.problem(str(smp), "") is None
+
+
+def test_명령은_MPI_마다_다르다() -> None:
+    tail = ["i={input}", "memory={memory}"]
+    assert launch.command(MICROSOFT, "m.exe") == ["m.exe", "-n", "{ncpu}", MICROSOFT, *tail]
+    assert launch.command(INTEL, "m.exe")[:2] == ["m.exe", "-localonly"]
+    assert launch.command("ls-dyna_smp_d.exe", "")[1:3] == ["i={input}", "ncpu={ncpu}"]
+    assert launch.is_single(INTEL) and not launch.is_single("ls-dyna_mpp_d_R16_impi.exe")
+    # 폴더 이름이 아니라 파일 이름을 본다.
+    assert launch.mpi_of_solver(rf"D:\impi2019\{MICROSOFT}") == "msmpi"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="셸 스크립트로 해석 프로그램을 흉내 낸다")
+def test_해석이_못_뜨면_프로그램이_남긴_말을_보인다(tmp_path: Path) -> None:
+    fake = tmp_path / "Microsoft MPI" / "mpiexec"
+    fake.parent.mkdir()
+    fake.write_text(
+        '#!/bin/sh\nprintf "%s " "$@" > args.txt\necho "msmpi.dll not found" >&2\nexit 1\n'
+    )
+    fake.chmod(0o755)
+    exe = tmp_path / MICROSOFT
+    exe.touch()
+    solver = Solver("lsdyna", executable=str(exe), mpiexec=str(fake), ncpu=3)
+    out = three_point.run(tmp_path / "w", setup(), solver, every_s=0.1)
+    assert out.status == "failed" and "msmpi.dll not found" in out.message
+    args = next((tmp_path / "w").rglob("args.txt")).read_text()
+    assert args.split()[:3] == ["-n", "3", str(exe)] and "memory=200m" in args
