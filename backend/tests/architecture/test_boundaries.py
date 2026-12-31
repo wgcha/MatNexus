@@ -99,8 +99,8 @@ FRONTEND_MODULES = REPO / "frontend" / "src" / "modules"
 FRONTEND_ONLY = {
     "profile",
     # **복합 물성 영역 — 화면 자리가 먼저다**(2026-09-05, ADR 0026 제안). 사이드바를
-    # 갈라 관계자와 개발 방향을 논의하는 단계라 개요 화면 하나만 있고, 백엔드는
-    # MX 의 현행 시험 데이터 체계를 확인한 뒤 `stacks`·`methods`·`inverse` 로
+    # 갈라 관계자와 개발 방향을 논의하는 단계라 개요와 단일 재료 역공학 화면만
+    # 있고(그 API 는 `grouping`, ADR 0110), 백엔드는 MX 의 현행 시험 데이터 체계를 확인한 뒤 `stacks`·`methods`·`inverse` 로
     # 갈라져 들어온다. 그때 이 프론트 모듈도 그 이름들로 나뉘고 예외는 사라진다.
     "composite",
     # **일반 모드는 조립 화면이다**(ADR 0097). 재료 · 카드 · 의뢰의 API 를 한 줄로 잇기만 하고
