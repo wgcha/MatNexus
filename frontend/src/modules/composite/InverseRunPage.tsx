@@ -102,18 +102,16 @@ export default function InverseRunPage() {
               <CurveChart
                 points={one.deflection.map((x, i) => [
                   toDisplay(x, 'm'),
-                  toDisplay(one.force_fitted[i], 'N'),
+                  toDisplay(one.force[i], 'N'),
                 ])}
-                pointsLabel="계산"
-                dots={[
-                  {
-                    label: '시험',
-                    points: one.deflection.map((x, i) => [
-                      toDisplay(x, 'm'),
-                      toDisplay(one.force[i], 'N'),
-                    ]),
-                  },
-                ]}
+                pointsLabel="시험"
+                overlay={{
+                  label: '계산',
+                  points: one.deflection.map((x, i) => [
+                    toDisplay(x, 'm'),
+                    toDisplay(one.force_fitted[i], 'N'),
+                  ]),
+                }}
                 xLabel={axisLabel('처짐', 'm')}
                 yLabel={axisLabel('하중', 'N')}
               />

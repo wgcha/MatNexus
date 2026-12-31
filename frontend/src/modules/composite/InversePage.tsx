@@ -187,7 +187,7 @@ export default function InversePage() {
                   />
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  지금은 시편 전체를 한 층으로 봅니다. 두께는 시험의 시편 치수를 씁니다.
+                  지금은 시편 전체를 한 층으로 봅니다.
                 </p>
               </div>
             )}

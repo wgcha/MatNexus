@@ -73,7 +73,7 @@ export function LayerTable({
           <TableRow key={one.position}>
             <TableCell>{one.position}</TableCell>
             <TableCell>{one.material_name}</TableCell>
-            <TableCell>{one.thickness == null ? '없음' : formatScalar(one.thickness, 'm')}</TableCell>
+            <TableCell>{one.thickness == null ? '시편 두께' : formatScalar(one.thickness, 'm')}</TableCell>
             <TableCell>{one.estimated ? '추정' : '고정'}</TableCell>
           </TableRow>
         ))}
